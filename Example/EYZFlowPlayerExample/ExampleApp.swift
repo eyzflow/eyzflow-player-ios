@@ -29,7 +29,7 @@ struct LoaderView: View {
     // Launch with EYZFLOW_END_SCREEN_IDS set to prefill the end screen.
     @AppStorage("endScreenIDs") private var endScreenIDs = ProcessInfo.processInfo.environment["EYZFLOW_END_SCREEN_IDS"] ?? ""
     // Recap: the moments of the film on the photos, with sound, and how
-    // long ago the viewer last watched (3+ days shows "Catch up on the story").
+    // long ago the viewer last watched (3+ days shows "Catch up").
     @AppStorage("recapVideo") private var recapVideo = ProcessInfo.processInfo.environment["EYZFLOW_RECAP_VIDEO"] == "1"
     @AppStorage("recapSound") private var recapSound = false
     @AppStorage("lastWatchedDaysAgo") private var lastWatchedDaysAgo = ""

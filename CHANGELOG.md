@@ -7,9 +7,9 @@
   subtitle or audio language or the device's. Only slides the viewer has
   passed, at most 12 (the last 15 minutes and the earlier ones that matter
   most). A Recap icon beside the Cast button from 5 minutes in, and a Recap
-  button over the video for 20 seconds after a resume ("Catch up on the
-  story" after 3 or more days, `lastWatchedAt`) or at an episode's start
-  with a `seasonRecap` ("Previously"). The film pauses while it shows and
+  button over the video for 20 seconds after a resume ("Catch up" after 3
+  or more days, `lastWatchedAt`) or at an episode's start with a
+  `seasonRecap` ("Previously"). The film pauses while it shows and
   plays on when it closes. iPhone, iPad and Apple TV.
 - Apple TV: a Recap item in the transport bar and the button over the video
   as AVKit's contextual button. In the slideshow the Siri Remote steps with

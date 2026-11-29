@@ -277,7 +277,7 @@ iPhone, iPad and Apple TV.
   hides with AVKit's controls) from 5 minutes in, with 2 or more slides so
   far. For the first 20 seconds after a resume (`progressSeconds` > 0) a
   "Recap" button also shows over the video, in the skip button's place:
-  "Catch up on the story", in the accent colour, when `lastWatchedAt` is 3
+  "Catch up", in the accent colour, when `lastWatchedAt` is 3
   or more days ago. An episode with `seasonRecap` (the episodes before)
   offers "Previously" in its first 5 minutes, with the button for its first
   20 seconds. Nothing is offered when the film is finished or the end

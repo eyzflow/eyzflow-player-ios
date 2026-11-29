@@ -768,6 +768,8 @@ extension EYZFlowPlayerViewController {
             playback.recap?.language ?? playback.options.preferredSubtitleLanguage ?? playback.options.preferredAudioLanguage
         )
         let iconLabel = offer?.kind == .season ? labels.previously : labels.recap
+        // What VoiceOver says for the icon, as the web player's tooltip.
+        let iconAccessibilityLabel = offer?.kind == .season ? labels.previously : labels.openRecap
         let buttonLabel: String? = offer.flatMap { offer in
             guard offer.button else { return nil }
             if offer.kind == .season { return labels.previously }
@@ -777,15 +779,19 @@ extension EYZFlowPlayerViewController {
             let castShown = castButton.superview != nil && !castButton.isHidden
             recapIcon.slot = castShown ? 1 : 0
             recapIcon.isHidden = offer == nil
-            recapIcon.accessibilityLabel = iconLabel
-            recapIcon.accessibilityHint = labels.openRecap
+            recapIcon.accessibilityLabel = iconAccessibilityLabel
             recapOfferButton.show(label: buttonLabel, hint: labels.openRecap, prominent: offer?.prominent ?? false)
             #if canImport(GoogleInteractiveMediaAds)
                 let overVideo = skipOffered != nil || buttonLabel != nil
                 adCountdownBottom?.constant = overVideo ? -128 : -72
             #endif
         #else
-            renderTVRecapControls(offer: offer, iconLabel: iconLabel, buttonLabel: buttonLabel)
+            renderTVRecapControls(
+                offer: offer,
+                iconLabel: iconLabel,
+                iconAccessibilityLabel: iconAccessibilityLabel,
+                buttonLabel: buttonLabel
+            )
         #endif
     }
 
@@ -794,7 +800,12 @@ extension EYZFlowPlayerViewController {
     /// offered, and the button over the video (AVKit's contextual action,
     /// which the remote focuses, like the skip button) for its first
     /// seconds. The skip button wins that place.
-    private func renderTVRecapControls(offer: RecapOffer?, iconLabel: String, buttonLabel: String?) {
+    private func renderTVRecapControls(
+        offer: RecapOffer?,
+        iconLabel: String,
+        iconAccessibilityLabel: String,
+        buttonLabel: String?
+    ) {
         guard let playerController else { return }
         let skip = skipOffered
         let key = [offer.map { "\($0.kind)" } ?? "-", iconLabel, buttonLabel ?? "-", skip?.id ?? "-"].joined(separator: "|")
@@ -803,9 +814,9 @@ extension EYZFlowPlayerViewController {
         let image = UIImage(systemName: "clock.arrow.circlepath")
         if let offer {
             let kind = offer.kind
-            playerController.transportBarCustomMenuItems = [
-                UIAction(title: iconLabel, image: image) { [weak self] _ in self?.openRecap(kind) },
-            ]
+            let item = UIAction(title: iconLabel, image: image) { [weak self] _ in self?.openRecap(kind) }
+            item.accessibilityLabel = iconAccessibilityLabel
+            playerController.transportBarCustomMenuItems = [item]
         } else {
             playerController.transportBarCustomMenuItems = []
         }

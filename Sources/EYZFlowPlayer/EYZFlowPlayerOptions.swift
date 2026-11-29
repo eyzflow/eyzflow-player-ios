@@ -114,7 +114,7 @@ public struct EYZFlowPlayerOptions: Sendable {
     /// The language the viewer picked for audio in the app.
     public var preferredAudioLanguage: String?
     /// When the viewer last watched this film. Resuming 3 or more days later
-    /// shows the Recap button prominently ("Catch up on the story").
+    /// shows the Recap button prominently ("Catch up").
     public var lastWatchedAt: Date?
     /// Opens the film's recap as soon as the film plays at its start
     /// position, e.g. after a Recap button on the app's film page (see

@@ -28,7 +28,7 @@ public struct RecapOffer: Sendable, Hashable {
     public var kind: Kind
     /// The Recap button over the video shows too.
     public var button: Bool
-    /// In the accent colour ("Catch up on the story", "Previously").
+    /// In the accent colour ("Catch up", "Previously").
     public var prominent: Bool
 
     public init(kind: Kind, button: Bool, prominent: Bool) {
@@ -144,7 +144,7 @@ public struct RecapLabels: Sendable, Hashable {
 
     private static let all: [String: RecapLabels] = [
         "en": RecapLabels(
-            recap: "Recap", openRecap: "Recap: the story so far", catchUp: "Catch up on the story",
+            recap: "Recap", openRecap: "Recap: the story so far", catchUp: "Catch up",
             previously: "Previously", previous: "Back", next: "Next", pause: "Pause", play: "Play",
             close: "Close recap", continueWatching: "Continue watching",
             soundOn: "Turn sound on", soundOff: "Turn sound off"
