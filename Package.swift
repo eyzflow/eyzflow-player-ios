@@ -45,7 +45,9 @@ let package = Package(
         ),
         .testTarget(
             name: "EYZFlowPlayerCoreTests",
-            dependencies: ["EYZFlowPlayerCore"]
+            dependencies: ["EYZFlowPlayerCore"],
+            // The web player's recap fixtures (eyzflow-player fixtures/recap).
+            resources: [.copy("Fixtures")]
         ),
         .testTarget(
             name: "EYZFlowPlayerTests",

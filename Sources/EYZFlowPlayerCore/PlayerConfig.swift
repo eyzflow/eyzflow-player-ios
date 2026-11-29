@@ -110,6 +110,15 @@ public struct PlayerFeatures: Sendable, Hashable {
     /// The end screen (up next and similar films) when the app passes items.
     /// Missing (configs saved before it): on.
     public var endScreen: Bool
+    /// Recap: the story so far as a slideshow, from the stream's
+    /// `recaps/index.json`. Missing: on.
+    public var recap: Bool
+    /// The recap plays each slide's moment of the film on its photo instead
+    /// of the still. Missing: off.
+    public var recapVideo: Bool
+    /// With recap video, the film's sound plays quietly under the moments
+    /// when the viewer never chose. Missing: off.
+    public var recapSound: Bool
 
     public init(
         controls: Bool = true,
@@ -125,7 +134,10 @@ public struct PlayerFeatures: Sendable, Hashable {
         adCountdown: Bool = true,
         autoHideControls: Bool = true,
         skipButtons: Bool = true,
-        endScreen: Bool = true
+        endScreen: Bool = true,
+        recap: Bool = true,
+        recapVideo: Bool = false,
+        recapSound: Bool = false
     ) {
         self.controls = controls
         self.autoPlay = autoPlay
@@ -141,6 +153,9 @@ public struct PlayerFeatures: Sendable, Hashable {
         self.autoHideControls = autoHideControls
         self.skipButtons = skipButtons
         self.endScreen = endScreen
+        self.recap = recap
+        self.recapVideo = recapVideo
+        self.recapSound = recapSound
     }
 
     public init(json: [String: JSONValue], base: PlayerFeatures = PlayerFeatures()) {
@@ -163,7 +178,10 @@ public struct PlayerFeatures: Sendable, Hashable {
             adCountdown: patch.adCountdown ?? adCountdown,
             autoHideControls: patch.autoHideControls ?? autoHideControls,
             skipButtons: patch.skipButtons ?? skipButtons,
-            endScreen: patch.endScreen ?? endScreen
+            endScreen: patch.endScreen ?? endScreen,
+            recap: patch.recap ?? recap,
+            recapVideo: patch.recapVideo ?? recapVideo,
+            recapSound: patch.recapSound ?? recapSound
         )
     }
 
@@ -183,6 +201,9 @@ public struct PlayerFeatures: Sendable, Hashable {
             "autoHideControls": .bool(autoHideControls),
             "skipButtons": .bool(skipButtons),
             "endScreen": .bool(endScreen),
+            "recap": .bool(recap),
+            "recapVideo": .bool(recapVideo),
+            "recapSound": .bool(recapSound),
         ]
     }
 }
@@ -203,6 +224,9 @@ public struct PlayerFeaturesOverride: Sendable, Hashable {
     public var autoHideControls: Bool?
     public var skipButtons: Bool?
     public var endScreen: Bool?
+    public var recap: Bool?
+    public var recapVideo: Bool?
+    public var recapSound: Bool?
 
     public init(
         controls: Bool? = nil,
@@ -218,7 +242,10 @@ public struct PlayerFeaturesOverride: Sendable, Hashable {
         adCountdown: Bool? = nil,
         autoHideControls: Bool? = nil,
         skipButtons: Bool? = nil,
-        endScreen: Bool? = nil
+        endScreen: Bool? = nil,
+        recap: Bool? = nil,
+        recapVideo: Bool? = nil,
+        recapSound: Bool? = nil
     ) {
         self.controls = controls
         self.autoPlay = autoPlay
@@ -234,6 +261,9 @@ public struct PlayerFeaturesOverride: Sendable, Hashable {
         self.autoHideControls = autoHideControls
         self.skipButtons = skipButtons
         self.endScreen = endScreen
+        self.recap = recap
+        self.recapVideo = recapVideo
+        self.recapSound = recapSound
     }
 
     public init(json: [String: JSONValue]) {
@@ -251,7 +281,10 @@ public struct PlayerFeaturesOverride: Sendable, Hashable {
             adCountdown: json["adCountdown"]?.boolValue,
             autoHideControls: json["autoHideControls"]?.boolValue,
             skipButtons: json["skipButtons"]?.boolValue,
-            endScreen: json["endScreen"]?.boolValue
+            endScreen: json["endScreen"]?.boolValue,
+            recap: json["recap"]?.boolValue,
+            recapVideo: json["recapVideo"]?.boolValue,
+            recapSound: json["recapSound"]?.boolValue
         )
     }
 }
