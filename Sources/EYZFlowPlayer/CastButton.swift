@@ -1,10 +1,12 @@
 #if os(iOS)
 import UIKit
 
-/// AVKit changes its full-screen status bar preference when its controls appear
-/// or disappear. iOS has no transport-bar visibility delegate callback.
+/// A round button over AVKit's player that shows and hides with AVKit's own
+/// controls: the Cast button, the Recap button. AVKit changes its full-screen
+/// status bar preference when its controls appear or disappear; iOS has no
+/// transport-bar visibility delegate callback.
 @MainActor
-final class CastButton: UIButton {
+class ControlsOverlayButton: UIButton {
     weak var controlsOwner: UIViewController? {
         didSet { updateMonitoring() }
     }
@@ -20,11 +22,19 @@ final class CastButton: UIButton {
     private var topConstraint: NSLayoutConstraint?
     private var trailingConstraint: NSLayoutConstraint?
 
+    /// Places from the trailing edge: 0 is under AVKit's volume control,
+    /// 1 the place before it (the Recap button beside a Cast button).
+    var slot = 0 {
+        didSet { if slot != oldValue { updatePlacement() } }
+    }
+
     /// AVKit's round buttons are 44 pt.
     nonisolated static let size: CGFloat = 44
+    /// Between two of these buttons side by side.
+    nonisolated static let gap: CGFloat = 12
 
-    /// A round button with the Google Cast icon, like AVKit's own buttons.
-    func applyStyle() {
+    /// A round button with `image`, like AVKit's own buttons.
+    func applyStyle(image: UIImage?) {
         var configuration: UIButton.Configuration
         #if compiler(>=6.2)
             if #available(iOS 26, *) {
@@ -35,7 +45,7 @@ final class CastButton: UIButton {
         #else
             configuration = Self.filledConfiguration()
         #endif
-        configuration.image = Self.castIcon()
+        configuration.image = image
         configuration.baseForegroundColor = .white
         configuration.cornerStyle = .capsule
         configuration.contentInsets = .zero
@@ -86,7 +96,8 @@ final class CastButton: UIButton {
             measuredLayout: Self.hasMeasuredLayout
         )
         if topConstraint.constant != placement.top { topConstraint.constant = placement.top }
-        if trailingConstraint.constant != placement.trailing { trailingConstraint.constant = placement.trailing }
+        let trailing = placement.trailing + CGFloat(slot) * (Self.size + Self.gap)
+        if trailingConstraint.constant != trailing { trailingConstraint.constant = trailing }
     }
 
     /// AVKit's margins below are measured on iOS 26.
@@ -129,43 +140,6 @@ final class CastButton: UIButton {
         return (barTop + size + gap, trailing)
     }
 
-    /// The Google Cast icon (a screen with waves in its corner), drawn as a
-    /// template image. SF Symbols has no Cast symbol.
-    nonisolated static func castIcon(pointSize: CGFloat = 24) -> UIImage {
-        let format = UIGraphicsImageRendererFormat.preferred()
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: pointSize, height: pointSize), format: format)
-        let image = renderer.image { context in
-            // Drawn on Material's 24-unit grid.
-            context.cgContext.scaleBy(x: pointSize / 24, y: pointSize / 24)
-            UIColor.black.set()
-
-            let screen = UIBezierPath()
-            screen.move(to: CGPoint(x: 2, y: 8))
-            screen.addLine(to: CGPoint(x: 2, y: 5))
-            screen.addArc(withCenter: CGPoint(x: 3, y: 5), radius: 1, startAngle: .pi, endAngle: -.pi / 2, clockwise: true)
-            screen.addLine(to: CGPoint(x: 21, y: 4))
-            screen.addArc(withCenter: CGPoint(x: 21, y: 5), radius: 1, startAngle: -.pi / 2, endAngle: 0, clockwise: true)
-            screen.addLine(to: CGPoint(x: 22, y: 19))
-            screen.addArc(withCenter: CGPoint(x: 21, y: 19), radius: 1, startAngle: 0, endAngle: .pi / 2, clockwise: true)
-            screen.addLine(to: CGPoint(x: 14, y: 20))
-            screen.lineWidth = 2
-            screen.stroke()
-
-            let corner = CGPoint(x: 1, y: 21)
-            for radius: CGFloat in [6, 10] {
-                let wave = UIBezierPath(arcCenter: corner, radius: radius, startAngle: -.pi / 2, endAngle: 0, clockwise: true)
-                wave.lineWidth = 2
-                wave.stroke()
-            }
-            let dot = UIBezierPath()
-            dot.move(to: corner)
-            dot.addArc(withCenter: corner, radius: 3, startAngle: -.pi / 2, endAngle: 0, clockwise: true)
-            dot.close()
-            dot.fill()
-        }
-        return image.withRenderingMode(.alwaysTemplate)
-    }
-
     override func didMoveToWindow() {
         super.didMoveToWindow()
         updateMonitoring()
@@ -204,6 +178,59 @@ final class CastButton: UIButton {
         } else {
             alpha = opacity
         }
+    }
+}
+
+/// The Cast button, with the Google Cast icon.
+@MainActor
+final class CastButton: ControlsOverlayButton {
+    func applyStyle() {
+        applyStyle(image: Self.castIcon())
+    }
+
+    /// The Google Cast icon (a screen with waves in its corner), drawn as a
+    /// template image. SF Symbols has no Cast symbol.
+    nonisolated static func castIcon(pointSize: CGFloat = 24) -> UIImage {
+        let format = UIGraphicsImageRendererFormat.preferred()
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: pointSize, height: pointSize), format: format)
+        let image = renderer.image { context in
+            // Drawn on Material's 24-unit grid.
+            context.cgContext.scaleBy(x: pointSize / 24, y: pointSize / 24)
+            UIColor.black.set()
+
+            let screen = UIBezierPath()
+            screen.move(to: CGPoint(x: 2, y: 8))
+            screen.addLine(to: CGPoint(x: 2, y: 5))
+            screen.addArc(withCenter: CGPoint(x: 3, y: 5), radius: 1, startAngle: .pi, endAngle: -.pi / 2, clockwise: true)
+            screen.addLine(to: CGPoint(x: 21, y: 4))
+            screen.addArc(withCenter: CGPoint(x: 21, y: 5), radius: 1, startAngle: -.pi / 2, endAngle: 0, clockwise: true)
+            screen.addLine(to: CGPoint(x: 22, y: 19))
+            screen.addArc(withCenter: CGPoint(x: 21, y: 19), radius: 1, startAngle: 0, endAngle: .pi / 2, clockwise: true)
+            screen.addLine(to: CGPoint(x: 14, y: 20))
+            screen.lineWidth = 2
+            screen.stroke()
+
+            let corner = CGPoint(x: 1, y: 21)
+            for radius: CGFloat in [6, 10] {
+                let wave = UIBezierPath(arcCenter: corner, radius: radius, startAngle: -.pi / 2, endAngle: 0, clockwise: true)
+                wave.lineWidth = 2
+                wave.stroke()
+            }
+            let dot = UIBezierPath()
+            dot.move(to: corner)
+            dot.addArc(withCenter: corner, radius: 3, startAngle: -.pi / 2, endAngle: 0, clockwise: true)
+            dot.close()
+            dot.fill()
+        }
+        return image.withRenderingMode(.alwaysTemplate)
+    }
+}
+
+/// The Recap button beside it: a stack of photos.
+@MainActor
+final class RecapIconButton: ControlsOverlayButton {
+    func applyStyle() {
+        applyStyle(image: UIImage(systemName: "photo.stack", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)))
     }
 }
 #endif
