@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
 - Recap (EYF-538), as in the web player 0.13.0: "the story so far" as a
   photo-stack slideshow from the stream's `recaps/index.json`, in the app's
