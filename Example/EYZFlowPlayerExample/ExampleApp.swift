@@ -134,6 +134,9 @@ struct LoaderView: View {
             recapVideo: recapVideo,
             recapSound: recapVideo ? recapSound : nil,
             lastWatchedAt: Double(lastWatchedDaysAgo.trimmed).map { Date.now.addingTimeInterval(-$0 * 86_400) },
+            // Launch with EYZFLOW_OPEN_RECAP=1 to open the recap at once, as
+            // an app's own Recap button on its film page would.
+            openRecapOnStart: ProcessInfo.processInfo.environment["EYZFLOW_OPEN_RECAP"] == "1",
             onRecapOpen: { recap in add("recap opened: \(recap.slides) slides, \(recap.language ?? "?")\(recap.season ? " (season)" : "")") },
             onRecapClose: { add("recap closed") }
         )

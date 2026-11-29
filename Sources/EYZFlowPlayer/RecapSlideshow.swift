@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 import EYZFlowPlayerCore
 import SwiftUI
 import UIKit
@@ -189,9 +189,38 @@ enum RecapCardPlace: Hashable {
     case front, behind, further, gone
 }
 
+/// What has the Siri Remote's focus on Apple TV: the slides themselves
+/// (left and right step, Select pauses), or a button of the row below.
+enum RecapFocus: Hashable {
+    case stage, back, play, next, sound, continueWatching
+}
+
+/// Sizes for a phone or a TV across the room (1920x1080, inside the TV-safe
+/// area the system leaves).
+enum RecapMetrics {
+    #if os(tvOS)
+    static let isTV = true
+    static let roundButton: CGFloat = 76
+    static let iconSize: CGFloat = 30
+    static let wideTitle = Font.system(size: 76, weight: .bold)
+    static let wideBody = Font.system(size: 36)
+    static let progressHeight: CGFloat = 6
+    #else
+    static let isTV = false
+    static let roundButton: CGFloat = 44
+    static let iconSize: CGFloat = 18
+    static let wideTitle = Font.system(size: 44, weight: .bold)
+    static let wideBody = Font.title3
+    static let progressHeight: CGFloat = 3
+    #endif
+}
+
 struct RecapSlideshowView: View {
     @ObservedObject var model: RecapSlideshowModel
     @ObservedObject private var video: RecapVideoDriverObserver
+    #if os(tvOS)
+    @FocusState private var focus: RecapFocus?
+    #endif
 
     init(model: RecapSlideshowModel) {
         self.model = model
@@ -220,9 +249,60 @@ struct RecapSlideshowView: View {
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
-        .accessibilityAction(.escape) { model.close() }
         .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+        #if os(tvOS)
+        // Play/Pause on the remote pauses and resumes; Menu goes back from
+        // the button row to the slides, and from the slides closes the recap.
+        .onPlayPauseCommand { model.togglePause() }
+        .onExitCommand {
+            if let focus, focus != .stage {
+                self.focus = .stage
+            } else {
+                model.close()
+            }
+        }
+        // Nothing in the row has the focus on open: the first left or right
+        // steps straight away.
+        .onAppear { DispatchQueue.main.async { focus = .stage } }
+        #else
+        .accessibilityAction(.escape) { model.close() }
+        #endif
     }
+
+    /// The view with the Siri Remote's focus bound to `value` (Apple TV).
+    @ViewBuilder
+    private func remoteFocus(_ view: some View, _ value: RecapFocus) -> some View {
+        #if os(tvOS)
+        view.focused($focus, equals: value)
+        #else
+        view
+        #endif
+    }
+
+    #if os(tvOS)
+    /// The slides as one focusable area: left and right (a press or a swipe
+    /// on the touch surface) step, Select pauses and resumes, down moves to
+    /// the button row.
+    private var stage: some View {
+        Button { model.togglePause() } label: {
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(RecapStageButtonStyle())
+        .focused($focus, equals: .stage)
+        .onMoveCommand { direction in
+            switch direction {
+            case .left: model.back()
+            case .right: model.forward()
+            case .down: focus = .play
+            default: break
+            }
+        }
+        .accessibilityLabel([model.slide.title, model.slide.body].filter { !$0.isEmpty }.joined(separator: ". "))
+        .accessibilityHint(model.paused ? model.labels.play : model.labels.pause)
+    }
+    #endif
 
     // MARK: Background
 
@@ -306,14 +386,14 @@ struct RecapSlideshowView: View {
         return VStack(alignment: .leading, spacing: narrow ? 6 : 12) {
             if !slide.title.isEmpty {
                 Text(slide.title)
-                    .font(narrow ? .title.weight(.bold) : .system(size: 44, weight: .bold, design: .default))
+                    .font(narrow ? .title.weight(.bold) : RecapMetrics.wideTitle)
                     .tracking(narrow ? -0.4 : -1.2)
                     .lineLimit(3)
                     .minimumScaleFactor(0.6)
             }
             if !slide.body.isEmpty {
                 Text(slide.body)
-                    .font(narrow ? .body : .title3)
+                    .font(narrow ? .body : RecapMetrics.wideBody)
                     .foregroundStyle(.white.opacity(0.92))
                     .lineSpacing(3)
                     .minimumScaleFactor(0.7)
@@ -324,7 +404,7 @@ struct RecapSlideshowView: View {
         .frame(width: narrow ? size.width - 32 : size.width * 0.76, alignment: .leading)
         .frame(maxHeight: .infinity, alignment: .bottom)
         .padding(.leading, narrow ? 16 : size.width * 0.07)
-        .padding(.bottom, narrow ? 72 : max(size.height * 0.18, 72))
+        .padding(.bottom, narrow ? 72 : max(size.height * 0.18, RecapMetrics.roundButton + 28))
         .id(model.state.run)
         .transition(
             model.reduceMotion
@@ -343,7 +423,11 @@ struct RecapSlideshowView: View {
         VStack(alignment: .leading, spacing: narrow ? 8 : 12) {
             progress
             header
+            #if os(tvOS)
+            stage
+            #else
             Spacer(minLength: 0)
+            #endif
             nav(narrow: narrow)
         }
     }
@@ -358,7 +442,7 @@ struct RecapSlideshowView: View {
                                 Capsule().fill(.white).frame(width: geo.size.width * fill(index, at: context.date))
                             }
                     }
-                    .frame(height: 3)
+                    .frame(height: RecapMetrics.progressHeight)
                 }
             }
         }
@@ -388,52 +472,64 @@ struct RecapSlideshowView: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
-            if model.video != nil {
-                RecapRoundButton(
-                    systemName: video.sound ? "speaker.wave.2.fill" : "speaker.slash.fill",
-                    label: video.sound ? model.labels.soundOff : model.labels.soundOn
-                ) {
-                    model.video?.setSound(!video.sound)
-                }
-                .accessibilityAddTraits(video.sound ? .isSelected : [])
+            // Apple TV: the speaker sits in the button row, and Menu closes.
+            if !RecapMetrics.isTV {
+                if model.video != nil { soundButton }
+                RecapRoundButton(systemName: "xmark", label: model.labels.close) { model.close() }
             }
-            RecapRoundButton(systemName: "xmark", label: model.labels.close) { model.close() }
         }
     }
 
+    private var soundButton: some View {
+        RecapRoundButton(
+            systemName: video.sound ? "speaker.wave.2.fill" : "speaker.slash.fill",
+            label: video.sound ? model.labels.soundOff : model.labels.soundOn
+        ) {
+            model.video?.setSound(!video.sound)
+        }
+        .accessibilityAddTraits(video.sound ? .isSelected : [])
+    }
+
     private func nav(narrow: Bool) -> some View {
-        HStack(spacing: 6) {
-            RecapRoundButton(systemName: "chevron.left", label: model.labels.previous) { model.back() }
-                .disabled(model.state.index == 0)
-            RecapRoundButton(
-                systemName: model.paused || model.state.done ? "play.fill" : "pause.fill",
-                label: model.paused || model.state.done ? model.labels.play : model.labels.pause
-            ) { model.togglePause() }
-            RecapRoundButton(systemName: "chevron.right", label: model.labels.next) { model.forward() }
-                .disabled(model.isLast && model.state.done)
-            Spacer(minLength: 8)
-            Button { model.close() } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "play.fill").imageScale(.small)
-                    Text(model.labels.continueWatching)
-                }
-                .font(.subheadline.weight(.semibold))
-                .padding(.vertical, 10)
-                .padding(.leading, 14)
-                .padding(.trailing, 18)
-                .frame(minHeight: 44)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(model.state.done ? model.accent : .clear)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(model.state.done ? model.accent : .white.opacity(0.45), lineWidth: 1)
-                )
-                .contentShape(Rectangle())
+        HStack(spacing: RecapMetrics.isTV ? 20 : 6) {
+            remoteFocus(
+                RecapRoundButton(systemName: "chevron.left", label: model.labels.previous) { model.back() }
+                    .disabled(model.state.index == 0),
+                .back
+            )
+            remoteFocus(
+                RecapRoundButton(
+                    systemName: model.paused || model.state.done ? "play.fill" : "pause.fill",
+                    label: model.paused || model.state.done ? model.labels.play : model.labels.pause
+                ) { model.togglePause() },
+                .play
+            )
+            remoteFocus(
+                RecapRoundButton(systemName: "chevron.right", label: model.labels.next) { model.forward() }
+                    .disabled(model.isLast && model.state.done),
+                .next
+            )
+            if RecapMetrics.isTV, model.video != nil {
+                remoteFocus(soundButton, .sound)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(model.labels.continueWatching)
+            Spacer(minLength: 8)
+            remoteFocus(
+                Button { model.close() } label: {
+                    HStack(spacing: RecapMetrics.isTV ? 14 : 8) {
+                        Image(systemName: "play.fill").imageScale(.small)
+                        Text(model.labels.continueWatching)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.vertical, RecapMetrics.isTV ? 16 : 10)
+                    .padding(.leading, RecapMetrics.isTV ? 24 : 14)
+                    .padding(.trailing, RecapMetrics.isTV ? 30 : 18)
+                    .frame(minHeight: RecapMetrics.roundButton)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(RecapContinueButtonStyle(accent: model.accent, done: model.state.done))
+                .accessibilityLabel(model.labels.continueWatching),
+                .continueWatching
+            )
         }
     }
 }
@@ -448,8 +544,8 @@ private struct RecapRoundButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 18, weight: .semibold))
-                .frame(width: 44, height: 44)
+                .font(.system(size: RecapMetrics.iconSize, weight: .semibold))
+                .frame(width: RecapMetrics.roundButton, height: RecapMetrics.roundButton)
                 .contentShape(Circle())
         }
         .buttonStyle(RecapRoundButtonStyle())
@@ -458,12 +554,64 @@ private struct RecapRoundButton: View {
     }
 }
 
+/// No background at rest, a light one while pressed; on Apple TV the
+/// focused button turns white, like the system's own.
 private struct RecapRoundButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(Circle().fill(.white.opacity(configuration.isPressed ? 0.18 : 0)))
+        Look(configuration: configuration)
+    }
+
+    private struct Look: View {
+        let configuration: Configuration
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            configuration.label
+                .foregroundStyle(focused ? Color.black : Color.white)
+                .background(Circle().fill(focused ? .white : .white.opacity(configuration.isPressed ? 0.18 : 0)))
+                .scaleEffect(focused ? 1.12 : 1)
+                .animation(.easeOut(duration: 0.15), value: focused)
+        }
     }
 }
+
+/// "Continue watching": outlined, in the accent colour once the last slide
+/// is done; on Apple TV white while focused.
+private struct RecapContinueButtonStyle: ButtonStyle {
+    let accent: Color
+    let done: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        Look(configuration: configuration, accent: accent, done: done)
+    }
+
+    private struct Look: View {
+        let configuration: Configuration
+        let accent: Color
+        let done: Bool
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: RecapMetrics.isTV ? 14 : 8, style: .continuous)
+            configuration.label
+                .foregroundStyle(focused ? Color.black : Color.white)
+                .background(shape.fill(focused ? .white : done ? accent : .clear))
+                .overlay(shape.strokeBorder(focused ? .white : done ? accent : .white.opacity(0.45), lineWidth: 1))
+                .opacity(configuration.isPressed ? 0.8 : 1)
+                .scaleEffect(focused ? 1.06 : 1)
+                .animation(.easeOut(duration: 0.15), value: focused)
+        }
+    }
+}
+
+#if os(tvOS)
+/// The slides' focus area draws nothing of its own.
+private struct RecapStageButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+    }
+}
+#endif
 
 /// One photo of the stack. It lands from the side the slideshow travels,
 /// tilted, then drifts gently for as long as its slide lasts. When the next
@@ -617,8 +765,10 @@ final class RecapHostingController: UIHostingController<RecapSlideshowView> {
         fatalError("init(coder:) is not supported")
     }
 
+    #if os(iOS)
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
+    #endif
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)

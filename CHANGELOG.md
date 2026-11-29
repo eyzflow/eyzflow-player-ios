@@ -10,7 +10,11 @@
   button over the video for 20 seconds after a resume ("Catch up on the
   story" after 3 or more days, `lastWatchedAt`) or at an episode's start
   with a `seasonRecap` ("Previously"). The film pauses while it shows and
-  plays on when it closes. iPhone and iPad.
+  plays on when it closes. iPhone, iPad and Apple TV.
+- Apple TV: a Recap item in the transport bar and the button over the video
+  as AVKit's contextual button. In the slideshow the Siri Remote steps with
+  left and right, pauses with Select or Play/Pause, closes with Menu, and
+  Down reaches the button row.
 - Recap with video (`recapVideo`, `features.recapVideo`, off by default):
   each slide plays its moment of the film on the front photo from the main
   stream, capped at 720p, while events, beats, royalty seconds, watch
@@ -19,7 +23,7 @@
   toggle the device remembers.
 - New options: `recap`, `seasonRecap`, `recapVideo`, `recapSound`,
   `preferredSubtitleLanguage`, `preferredAudioLanguage`, `lastWatchedAt`,
-  `onRecapOpen`, `onRecapClose`. New config fields `features.recap`,
+  `openRecapOnStart`, `onRecapOpen`, `onRecapClose`. New config fields `features.recap`,
   `recapVideo`, `recapSound`. `RecapLoader` (with `offerBeforePlay`) for an
   app's own Recap button before playback.
 

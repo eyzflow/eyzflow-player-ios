@@ -77,15 +77,21 @@ public final class EYZFlowPlayerViewController: UIViewController {
     /// The Recap button over the video, in the skip button's place, for the
     /// first seconds after a resume or at an episode's start.
     private let recapOfferButton = RecapOfferButton()
+    #endif
+
     /// The recap offered now (`RecapOffer`), if any.
     private var recapOffer: RecapOffer?
+    /// What the Apple TV controls offer now (transport bar item, button
+    /// over the video), so they are set only when it changes.
+    private var recapControlsKey: String?
     /// The recap while it shows.
     private var recapScreen: RecapHostingController?
     /// The film's moments on its photos, while a recap with video shows.
     private var recapVideo: RecapVideoDriver?
     /// When this screen opened: "after a long break" is measured from here.
     private let openedAt = Date()
-    #endif
+    /// `openRecapOnStart` was handled for the playback playing.
+    private var recapOnStartHandled = false
 
     #if os(tvOS) && canImport(GoogleInteractiveMediaAds)
     /// IMA draws ads here: a screen presented over AVKit's player for each
@@ -135,16 +141,14 @@ public final class EYZFlowPlayerViewController: UIViewController {
             guard let self, playback === self.playback else { return }
             self.syncOverPlayer()
         }
-        #if os(iOS)
-            playback.onRecapChange = { [weak self, weak playback] in
-                guard let self, playback === self.playback else { return }
-                self.renderRecapOffer()
-            }
-            playback.onTick = { [weak self, weak playback] in
-                guard let self, playback === self.playback else { return }
-                self.renderRecapOffer()
-            }
-        #endif
+        playback.onRecapChange = { [weak self, weak playback] in
+            guard let self, playback === self.playback else { return }
+            self.renderRecapOffer()
+        }
+        playback.onTick = { [weak self, weak playback] in
+            guard let self, playback === self.playback else { return }
+            self.renderRecapOffer()
+        }
         #if canImport(GoogleInteractiveMediaAds)
             playback.adHost = self
         #endif
@@ -209,11 +213,9 @@ public final class EYZFlowPlayerViewController: UIViewController {
     // MARK: State
 
     private func render(_ state: EYZFlowPlayback.State) {
-        #if os(iOS)
-            // A recap belongs to the film playing here.
-            if state != .playing { dropRecap() }
-            defer { renderRecapOffer() }
-        #endif
+        // A recap belongs to the film playing here.
+        if state != .playing { dropRecap() }
+        defer { renderRecapOffer() }
         switch state {
         case .loading:
             spinner.startAnimating()
@@ -289,7 +291,9 @@ public final class EYZFlowPlayerViewController: UIViewController {
         #endif
         // A new player controller (after casting) has no offer yet.
         skipOffered = nil
+        recapControlsKey = nil
         renderSkip()
+        renderRecapOffer()
     }
 
     private func makePlayerController(_ player: AVPlayer) -> AVPlayerViewController {
@@ -310,9 +314,7 @@ public final class EYZFlowPlayerViewController: UIViewController {
         guard !finished else { return }
         finished = true
         PictureInPictureKeeper.release(self)
-        #if os(iOS)
-            dropRecap()
-        #endif
+        dropRecap()
         if let backgroundToken { NotificationCenter.default.removeObserver(backgroundToken) }
         let onClose = playback.options.onClose
         #if os(iOS)
@@ -347,10 +349,8 @@ public final class EYZFlowPlayerViewController: UIViewController {
     /// moment, else the end screen, else nothing. Never in an ad break.
     private func wantedOverPlayer() -> UIViewController? {
         guard !isInAdBreak, playback.state == .playing else { return nil }
-        #if os(iOS)
-            // The viewer opened it: it wins while it shows.
-            if let recapScreen { return recapScreen }
-        #endif
+        // The viewer opened it: it wins while it shows.
+        if let recapScreen { return recapScreen }
         let ended = playback.isAtEnd
         let signal = ended ? nil : playback.activeSignal
         let moment = ended ? "ended" : signal.map { "signal:\($0.id)" }
@@ -455,10 +455,8 @@ public final class EYZFlowPlayerViewController: UIViewController {
     /// player. An AVPlayer shows in one layer at a time.
     private func placeVideo(corner: Bool) {
         guard let playerController, let player = playback.player else { return }
-        #if os(iOS)
-            // The recap's front photo has the picture until the recap closes.
-            if recapVideo != nil { return }
-        #endif
+        // The recap's front photo has the picture until the recap closes.
+        if recapVideo != nil { return }
         if corner, let endScreen {
             if playerController.player != nil { playerController.player = nil }
             endScreen.showVideo(player)
@@ -489,10 +487,18 @@ public final class EYZFlowPlayerViewController: UIViewController {
         options.sourceType = item.sourceType
             ?? (options.isProtected ? .film(catalogueID: item.streamID) : .trailer(catalogueID: item.streamID))
         options.progressSeconds = nil
+        // The app's recap URLs and its recap-on-start belong to its own
+        // stream, not to one the end screen picked.
+        if case .url = options.recap { options.recap = .stream }
+        options.seasonRecap = nil
+        options.openRecapOnStart = false
+        options.lastWatchedAt = nil
         // A picked film is another catalogue entry, with no offer or
         // catalogue id of its own here: it saves nothing to the EYZFlow watch
         // history. An app's own store still gets it, as before.
         if options.watchProgressStore == nil { options.saveWatchProgress = false }
+        // A recap belongs to the film it was opened on.
+        dropRecap()
         let old = playback
         placeVideo(corner: false)
         unhook(old)
@@ -500,6 +506,7 @@ public final class EYZFlowPlayerViewController: UIViewController {
         playback = next
         hook(next)
         dismissedMoments = []
+        recapControlsKey = nil
         overlayMoment = nil
         overlayController = nil
         skipOffered = nil
@@ -528,10 +535,9 @@ public final class EYZFlowPlayerViewController: UIViewController {
             renderRecapOffer()
         #else
             // AVKit's own skip button over the transport bar, which the
-            // remote focuses.
-            playerController?.contextualActions = signal.map { signal in
-                [UIAction(title: signal.skipLabel()) { [weak self] _ in self?.playback.skipSignal() }]
-            } ?? []
+            // remote focuses (with the Recap button, when there is no skip).
+            recapControlsKey = nil
+            renderRecapOffer()
         #endif
     }
 
@@ -721,8 +727,8 @@ extension EYZFlowPlayerViewController {
 
 // MARK: - Recap
 
-#if os(iOS)
 extension EYZFlowPlayerViewController {
+    #if os(iOS)
     /// The Recap icon (beside the Cast button, following AVKit's controls)
     /// and the Recap button over the video (in the skip button's place).
     private func addRecapButtons(to controller: AVPlayerViewController) {
@@ -750,30 +756,90 @@ extension EYZFlowPlayerViewController {
         }
         renderRecapOffer()
     }
+    #endif
 
     /// Works out whether a recap is offered now (`RecapOffer.at`) and shows
     /// or hides the icon and the button over the video.
     func renderRecapOffer() {
+        if openRecapOnStartIfAsked() { return }
         let offer = currentRecapOffer()
         recapOffer = offer
         let labels = RecapLabels.for(
             playback.recap?.language ?? playback.options.preferredSubtitleLanguage ?? playback.options.preferredAudioLanguage
         )
-        let castShown = castButton.superview != nil && !castButton.isHidden
-        recapIcon.slot = castShown ? 1 : 0
-        recapIcon.isHidden = offer == nil
-        recapIcon.accessibilityLabel = offer?.kind == .season ? labels.previously : labels.recap
-        recapIcon.accessibilityHint = labels.openRecap
+        let iconLabel = offer?.kind == .season ? labels.previously : labels.recap
         let buttonLabel: String? = offer.flatMap { offer in
             guard offer.button else { return nil }
             if offer.kind == .season { return labels.previously }
             return offer.prominent ? labels.catchUp : labels.recap
         }
-        recapOfferButton.show(label: buttonLabel, hint: labels.openRecap, prominent: offer?.prominent ?? false)
-        #if canImport(GoogleInteractiveMediaAds)
-            let overVideo = skipOffered != nil || buttonLabel != nil
-            adCountdownBottom?.constant = overVideo ? -128 : -72
+        #if os(iOS)
+            let castShown = castButton.superview != nil && !castButton.isHidden
+            recapIcon.slot = castShown ? 1 : 0
+            recapIcon.isHidden = offer == nil
+            recapIcon.accessibilityLabel = iconLabel
+            recapIcon.accessibilityHint = labels.openRecap
+            recapOfferButton.show(label: buttonLabel, hint: labels.openRecap, prominent: offer?.prominent ?? false)
+            #if canImport(GoogleInteractiveMediaAds)
+                let overVideo = skipOffered != nil || buttonLabel != nil
+                adCountdownBottom?.constant = overVideo ? -128 : -72
+            #endif
+        #else
+            renderTVRecapControls(offer: offer, iconLabel: iconLabel, buttonLabel: buttonLabel)
         #endif
+    }
+
+    #if os(tvOS)
+    /// Apple TV: a Recap item in the transport bar wherever a recap is
+    /// offered, and the button over the video (AVKit's contextual action,
+    /// which the remote focuses, like the skip button) for its first
+    /// seconds. The skip button wins that place.
+    private func renderTVRecapControls(offer: RecapOffer?, iconLabel: String, buttonLabel: String?) {
+        guard let playerController else { return }
+        let skip = skipOffered
+        let key = [offer.map { "\($0.kind)" } ?? "-", iconLabel, buttonLabel ?? "-", skip?.id ?? "-"].joined(separator: "|")
+        guard key != recapControlsKey else { return }
+        recapControlsKey = key
+        let image = UIImage(systemName: "clock.arrow.circlepath")
+        if let offer {
+            let kind = offer.kind
+            playerController.transportBarCustomMenuItems = [
+                UIAction(title: iconLabel, image: image) { [weak self] _ in self?.openRecap(kind) },
+            ]
+        } else {
+            playerController.transportBarCustomMenuItems = []
+        }
+        if let skip {
+            playerController.contextualActions = [
+                UIAction(title: skip.skipLabel()) { [weak self] _ in self?.playback.skipSignal() },
+            ]
+        } else if let offer, let buttonLabel {
+            let kind = offer.kind
+            // No icon: AVKit's contextual button cuts long titles.
+            playerController.contextualActions = [
+                UIAction(title: buttonLabel) { [weak self] _ in self?.openRecap(kind) },
+            ]
+        } else {
+            playerController.contextualActions = []
+        }
+    }
+    #endif
+
+    /// The app asked for the recap on start: opened once the film plays at
+    /// its start position and the recap has loaded; after the first seconds
+    /// it no longer interrupts.
+    private func openRecapOnStartIfAsked() -> Bool {
+        guard playback.options.openRecapOnStart, !recapOnStartHandled, recapScreen == nil,
+              playerShown, !finished, playback.state == .playing, !isInAdBreak,
+              let played = playback.playedSinceStart else { return false }
+        if played > RecapOffer.prominentSeconds {
+            recapOnStartHandled = true
+            return false
+        }
+        guard playback.recap != nil else { return false }
+        recapOnStartHandled = true
+        openRecap(.film)
+        return recapScreen != nil
     }
 
     private func currentRecapOffer() -> RecapOffer? {
@@ -782,8 +848,13 @@ extension EYZFlowPlayerViewController {
         guard film != nil || season != nil else { return nil }
         let position = playback.positionSeconds
         let resumed = (playback.options.progressSeconds ?? 0) > 0
+        #if os(iOS)
+            let casting = cast?.isCasting ?? false
+        #else
+            let casting = false
+        #endif
         let blocked = !playerShown || finished || playback.state != .playing || isInAdBreak
-            || (cast?.isCasting ?? false) || playback.isExternalPlaybackActive || pictureInPictureActive
+            || casting || playback.isExternalPlaybackActive || pictureInPictureActive
             || overPlayer != nil || recapScreen != nil || !playback.config.features.controls
         return RecapOffer.at(RecapOffer.Input(
             position: position,
@@ -896,7 +967,6 @@ extension EYZFlowPlayerViewController {
         if endScreen?.videoView.playerLayer.player !== player { playerController.player = player }
     }
 }
-#endif
 
 // MARK: - Ads
 
@@ -1036,6 +1106,7 @@ extension EYZFlowPlayerViewController: AdContainerHost {
             playerController?.requiresLinearPlayback = inBreak
             adScreen.render(waiting: inBreak && !adPlaying, adPlaying: adPlaying)
             syncAdScreen()
+            renderRecapOffer()
         #endif
         renderSkip()
         syncOverPlayer()

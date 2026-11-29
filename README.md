@@ -258,9 +258,8 @@ fetch as the ad markers, with or without ads.
 ### Recap
 
 "The story so far" as a slideshow, as in the web player (0.13.0): a stack
-of photos with a title and a few lines each, from the stream's recap. iPhone
-and iPad; the loader and the rules are in `EYZFlowPlayerCore` for every
-platform, and Apple TV shows no recap yet.
+of photos with a title and a few lines each, from the stream's recap, on
+iPhone, iPad and Apple TV.
 
 - **Where it comes from:** `{streamID}/recaps/index.json` on the stream CDN
   (`EYZFlowEndpoints.streamCDN`), one WebVTT file per language, read by the
@@ -314,12 +313,23 @@ platform, and Apple TV shows no recap yet.
   and out over 0.6 s. A speaker button in the recap header toggles it; the
   viewer's choice is kept on the device (`UserDefaults`,
   `eyzflow-recap-sound`) and wins over the default.
+- **Apple TV:** the Recap item sits in AVKit's transport bar wherever the
+  icon would show, and the button over the video is AVKit's focusable
+  contextual button, where the skip button goes (the skip button wins). In
+  the slideshow, laid out for 1920x1080 inside the TV-safe area, the Siri
+  Remote steps with left and right (press or swipe), Select and Play/Pause
+  pause and resume, and Menu closes it and plays on. Down moves the focus
+  into the button row (Back, Play, Next, the speaker, Continue watching);
+  Up or Menu goes back to stepping. On open nothing in the row has the
+  focus, so the first left or right steps at once. Recap with video and
+  sound work as on iPhone.
 - **Callbacks:** `onRecapOpen` (language, title, how many slides, season or
   not) and `onRecapClose`.
 - **Before playback:** `RecapLoader().offerBeforePlay(streamID:position:…)`
   says whether a Recap button beside "Continue watching" on the app's film
   page is worth showing, by the same rules; `RecapLoader().load(…)` returns
-  the recap itself.
+  the recap itself. `openRecapOnStart: true` then opens it as soon as the
+  film plays, once, and only in its first seconds.
 
 ### End screen
 

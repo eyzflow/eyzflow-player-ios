@@ -91,7 +91,7 @@ public struct EYZFlowPlayerOptions: Sendable {
     /// `recaps/index.json` on the stream CDN (`.stream`, the default), from
     /// the URL of a recap VTT (`.url`), or none (`.off`). The config's
     /// `features.recap: false` turns it off too. A stream without a recap
-    /// shows no Recap button. iPhone and iPad.
+    /// shows no Recap button.
     public var recap: EYZFlowRecapSource
     /// A recap of the episodes before (the URL of a recap VTT, e.g. the
     /// episode offer's `full_film.season_recaps` entry in the viewer's
@@ -116,6 +116,11 @@ public struct EYZFlowPlayerOptions: Sendable {
     /// When the viewer last watched this film. Resuming 3 or more days later
     /// shows the Recap button prominently ("Catch up on the story").
     public var lastWatchedAt: Date?
+    /// Opens the film's recap as soon as the film plays at its start
+    /// position, e.g. after a Recap button on the app's film page (see
+    /// `RecapLoader.offerBeforePlay`). Once, and only in the first seconds
+    /// of playback: a stream without a recap just plays. Closing it plays on.
+    public var openRecapOnStart: Bool
     /// The viewer opened the recap (the film pauses).
     public var onRecapOpen: (@MainActor @Sendable (RecapOpening) -> Void)?
     /// The viewer closed the recap; the film plays on.
@@ -156,6 +161,7 @@ public struct EYZFlowPlayerOptions: Sendable {
         preferredSubtitleLanguage: String? = nil,
         preferredAudioLanguage: String? = nil,
         lastWatchedAt: Date? = nil,
+        openRecapOnStart: Bool = false,
         onRecapOpen: (@MainActor @Sendable (RecapOpening) -> Void)? = nil,
         onRecapClose: (@MainActor @Sendable () -> Void)? = nil
     ) {
@@ -193,6 +199,7 @@ public struct EYZFlowPlayerOptions: Sendable {
         self.preferredSubtitleLanguage = preferredSubtitleLanguage
         self.preferredAudioLanguage = preferredAudioLanguage
         self.lastWatchedAt = lastWatchedAt
+        self.openRecapOnStart = openRecapOnStart
         self.onRecapOpen = onRecapOpen
         self.onRecapClose = onRecapClose
     }
