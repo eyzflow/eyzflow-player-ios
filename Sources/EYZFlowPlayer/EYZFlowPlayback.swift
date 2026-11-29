@@ -92,6 +92,27 @@ public final class EYZFlowPlayback {
     /// The film played to its end (until playback moves back from it).
     public private(set) var isAtEnd = false
 
+    // MARK: Recap state
+
+    /// The stream's own recap, once loaded; nil without one (or with
+    /// `features.recap` off).
+    public private(set) var recap: Recap?
+    /// The season recap (`options.seasonRecap`), once loaded.
+    public private(set) var seasonRecap: Recap?
+    /// Called when `recap` or `seasonRecap` arrives.
+    var onRecapChange: (@MainActor () -> Void)?
+    /// Called on every position tick while playing here (not while a recap
+    /// holds playback), so the player screen can work out the recap offer.
+    var onTick: (@MainActor () -> Void)?
+    /// Where playback started on this mount (the resume position, or 0),
+    /// once it played; nil before.
+    private var playbackStart: Double?
+    /// The viewer's position while recap moments play on this player: every
+    /// reporter is held (no events, beats, royalty seconds, watch progress,
+    /// signals or ads) and the exit paths save this position.
+    private(set) var recapHold: Double?
+    private var heldPlayback: (resolution: CGSize, buffer: Double)?
+
     #if canImport(GoogleInteractiveMediaAds)
     /// Shows the ads; without one (an app with its own player UI) no ads
     /// play.
@@ -223,6 +244,7 @@ public final class EYZFlowPlayback {
             resolveEndScreen()
         #endif
         guard state == .loading else { return }
+        loadRecaps()
         switch coordinator.status {
         case .ready(let accessHeader):
             self.accessHeader = accessHeader
@@ -320,7 +342,7 @@ public final class EYZFlowPlayback {
         if state == .closed { return }
         let wasPlaying = player != nil || state == .casting
         player?.pause()
-        if wasPlaying { recorder?.checkpoint(player != nil ? currentPosition : tracker.position) }
+        if wasPlaying { recorder?.checkpoint(player != nil ? viewerPosition : tracker.position) }
         tracker.close()
         teardown()
         state = .closed
@@ -331,7 +353,7 @@ public final class EYZFlowPlayback {
     /// The app went to the background: save the position and send a beat.
     public func didEnterBackground() {
         guard player != nil || state == .casting else { return }
-        recorder?.checkpoint(player != nil ? currentPosition : tracker.position)
+        recorder?.checkpoint(player != nil ? viewerPosition : tracker.position)
         coordinator.onBackgrounded()
     }
 
@@ -350,6 +372,9 @@ public final class EYZFlowPlayback {
         #if canImport(GoogleInteractiveMediaAds)
             if adScheduler?.inBreak == true { return nil }
         #endif
+        // Not while a recap holds playback: the player screen closes the
+        // recap first, so the TV starts where the viewer was.
+        guard recapHold == nil else { return nil }
         let position = currentPosition
         let tracks = item?.castTracks(audioGroup: audioGroup, subtitleGroup: subtitleGroup) ?? .init()
         player.pause()
@@ -406,6 +431,7 @@ public final class EYZFlowPlayback {
         let source = options.source
         resumeSeconds = seconds
         resumed = false
+        playbackStart = nil
         resumeLanded = (seconds ?? 0) <= 0
         recorder?.reload(from: seconds.map { .milliseconds(Int64($0 * 1000)) })
         seeks.reset(to: .milliseconds(Int64((seconds ?? 0) * 1000)))
@@ -528,6 +554,8 @@ public final class EYZFlowPlayback {
     }
 
     private func sync() {
+        // A recap's moments are not the viewer watching.
+        if recapHold != nil { return }
         #if canImport(GoogleInteractiveMediaAds)
             defer { updateAdCountdown() }
         #endif
@@ -586,6 +614,7 @@ public final class EYZFlowPlayback {
     }
 
     private func tick() {
+        if recapHold != nil { return }
         let position = currentPosition
         // The time observer also fires on a jump, before the jump
         // notification: the seek is found here then.
@@ -600,9 +629,14 @@ public final class EYZFlowPlayback {
             adScheduler?.contentPosition(position)
             updateAdCountdown()
         #endif
+        if playbackStart == nil, resumeLanded, tracker.isPlaying {
+            playbackStart = resumeSeconds.map { max(0, $0) } ?? 0
+        }
+        onTick?()
     }
 
     private func timeJumped() {
+        if recapHold != nil { return }
         let position = currentPosition
         detectSeek(at: position)
         signals.report(position)
@@ -613,6 +647,7 @@ public final class EYZFlowPlayback {
     /// Reports the seek that got the playhead to `position`, if it was one.
     @discardableResult
     private func detectSeek(at position: Duration) -> Seek? {
+        if recapHold != nil { return nil }
         guard let seek = seeks.observe(position: position, rate: Double(player?.rate ?? 0)) else { return nil }
         #if canImport(GoogleInteractiveMediaAds)
             // Before the position reaches the ads: a break seeked over is
@@ -681,6 +716,7 @@ public final class EYZFlowPlayback {
     }
 
     private func reachedEnd() {
+        if recapHold != nil { return }
         signals.report(nil)
         isAtEnd = true
         updateEndScreen()
@@ -711,7 +747,9 @@ public final class EYZFlowPlayback {
         guard state != .closed else { return }
         if case .failed = state { return }
         player?.pause()
-        if player != nil || state == .casting { recorder?.checkpoint(tracker.position) }
+        if player != nil || state == .casting {
+            recorder?.checkpoint(recapHold.map { .milliseconds(Int64($0 * 1000)) } ?? tracker.position)
+        }
         teardown()
         state = .failed(message: message)
     }
@@ -733,6 +771,8 @@ public final class EYZFlowPlayback {
         notificationTokens.forEach { NotificationCenter.default.removeObserver($0) }
         notificationTokens = []
         signals.report(nil)
+        recapHold = nil
+        heldPlayback = nil
         player?.replaceCurrentItem(with: nil)
         player = nil
         updateEndScreen()
@@ -748,6 +788,149 @@ public final class EYZFlowPlayback {
         #if canImport(GoogleInteractiveMediaAds)
             updateAdCountdown()
         #endif
+    }
+}
+
+// MARK: - Recap
+
+extension EYZFlowPlayback {
+    /// The film position in seconds: where the viewer is, also while a recap
+    /// plays moments on the player.
+    public var positionSeconds: Double { viewerPosition.inSecondsDouble }
+
+    /// Seconds played since playback started on this mount; nil before it
+    /// played.
+    public var playedSinceStart: Double? {
+        playbackStart.map { max(0, currentPosition.inSecondsDouble - $0) }
+    }
+
+    /// AirPlay: the film plays on another screen.
+    public var isExternalPlaybackActive: Bool { player?.isExternalPlaybackActive ?? false }
+
+    /// Whether ads play for this viewer (a recap then keeps its stills).
+    public var hasAds: Bool {
+        #if canImport(GoogleInteractiveMediaAds)
+            adScheduler != nil
+        #else
+            false
+        #endif
+    }
+
+    /// Whether an ad break is under way.
+    var isInAdBreak: Bool {
+        #if canImport(GoogleInteractiveMediaAds)
+            adScheduler?.inBreak == true
+        #else
+            false
+        #endif
+    }
+
+    /// The position the exit paths save: the viewer's, not a recap moment's.
+    fileprivate var viewerPosition: Duration {
+        recapHold.map { .milliseconds(Int64(($0 * 1000).rounded())) } ?? currentPosition
+    }
+
+    /// The recap language order: the app's subtitle language, then its audio
+    /// language, then the device's.
+    var recapLanguages: [String] {
+        RecapLanguage.wanted(options.preferredSubtitleLanguage, options.preferredAudioLanguage)
+    }
+
+    /// Loads the stream's recap and the season recap, once the config is
+    /// known. Failures stay silent: no recap.
+    fileprivate func loadRecaps() {
+        guard config.features.recap, options.recap != .off else { return }
+        let loader = RecapLoader(endpoints: options.endpoints)
+        let streamID = options.streamID
+        let languages = recapLanguages
+        var url: URL?
+        if case .url(let explicit) = options.recap { url = explicit }
+        Task { [weak self, url] in
+            let found = await loader.load(streamID: streamID, url: url, languages: languages)
+            guard let self, self.state != .closed, let found else { return }
+            self.recap = found
+            self.onRecapChange?()
+        }
+        if let season = options.seasonRecap {
+            Task { [weak self] in
+                let found = await loader.load(streamID: streamID, url: season, languages: [])
+                guard let self, self.state != .closed, let found else { return }
+                self.seasonRecap = found
+                self.onRecapChange?()
+            }
+        }
+    }
+
+    /// Recap moments are about to play on this player: the film pauses where
+    /// the viewer is, reports that pause, and from then on nothing it does
+    /// counts as watching until `endRecapHold`. The picture is capped at 720p
+    /// meanwhile. Returns the viewer's position, nil when nothing plays.
+    @discardableResult
+    func beginRecapHold() -> Double? {
+        guard recapHold == nil, state == .playing, let player, let item else { return nil }
+        player.pause()
+        let position = currentPosition
+        // The last thing beats and royalty usage hear: paused here. Their
+        // clocks count only while playing.
+        tracker.update(isReady: true, isPlaying: false, isBuffering: false, position: position, duration: currentDuration)
+        recorder?.checkpoint(position)
+        recapHold = position.inSecondsDouble
+        heldPlayback = (item.preferredMaximumResolution, item.preferredForwardBufferDuration)
+        item.preferredMaximumResolution = CGSize(width: 1280, height: RecapVideo.maxHeight)
+        // Each moment is a few seconds long and the next one is a seek away:
+        // buffering further ahead only fetches what is thrown away.
+        item.preferredForwardBufferDuration = 10
+        #if canImport(GoogleInteractiveMediaAds)
+            updateAdCountdown()
+        #endif
+        return recapHold
+    }
+
+    /// Puts the film back where the viewer was and lets playback report
+    /// again (paused there; the caller plays it). Waits for the seek, at
+    /// most `timeout`.
+    func endRecapHold(timeout: Duration = .seconds(4)) async {
+        guard let held = recapHold else { return }
+        let target = CMTime(seconds: held, preferredTimescale: 600)
+        if let player, let item {
+            player.pause()
+            item.preferredMaximumResolution = heldPlayback?.resolution ?? .zero
+            item.preferredForwardBufferDuration = heldPlayback?.buffer ?? 0
+            if abs(player.currentTime().seconds - held) > 0.05 {
+                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                    let once = OnceContinuation(continuation)
+                    player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { _ in once.resume() }
+                    Task {
+                        try? await Task.sleep(for: timeout)
+                        once.resume()
+                    }
+                }
+            }
+        }
+        guard recapHold == held else { return }
+        // The way back is not the viewer seeking.
+        seeks.reset(to: .milliseconds(Int64((held * 1000).rounded())))
+        recapHold = nil
+        heldPlayback = nil
+        sync()
+    }
+}
+
+/// Resumes a continuation once, whichever of its callers comes first.
+private final class OnceContinuation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Never>?
+
+    init(_ continuation: CheckedContinuation<Void, Never>) {
+        self.continuation = continuation
+    }
+
+    func resume() {
+        let pending = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+            defer { continuation = nil }
+            return continuation
+        }
+        pending?.resume()
     }
 }
 

@@ -87,6 +87,45 @@ public struct EYZFlowPlayerOptions: Sendable {
     /// The player was closed, by the viewer or after a failure.
     public var onClose: (@MainActor @Sendable () -> Void)?
 
+    /// Recap: the story so far as a slideshow, from the stream's
+    /// `recaps/index.json` on the stream CDN (`.stream`, the default), from
+    /// the URL of a recap VTT (`.url`), or none (`.off`). The config's
+    /// `features.recap: false` turns it off too. A stream without a recap
+    /// shows no Recap button.
+    public var recap: EYZFlowRecapSource
+    /// A recap of the episodes before (the URL of a recap VTT, e.g. the
+    /// episode offer's `full_film.season_recaps` entry in the viewer's
+    /// language), offered in this episode's first 5 minutes.
+    public var seasonRecap: URL?
+    /// The recap plays each slide's moment of the film on its photo instead
+    /// of the still, from the main stream. Nil: the config's
+    /// `features.recapVideo` (default off). Film recaps only: a season
+    /// recap, a stream with ads, or Reduce Motion keep the stills.
+    public var recapVideo: Bool?
+    /// With recap video, whether the film's sound plays quietly under the
+    /// moments when the viewer never chose: a speaker button in the recap
+    /// toggles it, and the viewer's choice is remembered on the device. Nil:
+    /// the config's `features.recapSound` (default off).
+    public var recapSound: Bool?
+    /// The language the viewer picked for subtitles in the app (e.g. "de"):
+    /// the recap in that language first, then `preferredAudioLanguage`,
+    /// then the device's languages.
+    public var preferredSubtitleLanguage: String?
+    /// The language the viewer picked for audio in the app.
+    public var preferredAudioLanguage: String?
+    /// When the viewer last watched this film. Resuming 3 or more days later
+    /// shows the Recap button prominently ("Catch up").
+    public var lastWatchedAt: Date?
+    /// Opens the film's recap as soon as the film plays at its start
+    /// position, e.g. after a Recap button on the app's film page (see
+    /// `RecapLoader.offerBeforePlay`). Once, and only in the first seconds
+    /// of playback: a stream without a recap just plays. Closing it plays on.
+    public var openRecapOnStart: Bool
+    /// The viewer opened the recap (the film pauses).
+    public var onRecapOpen: (@MainActor @Sendable (RecapOpening) -> Void)?
+    /// The viewer closed the recap; the film plays on.
+    public var onRecapClose: (@MainActor @Sendable () -> Void)?
+
     public init(
         streamID: String,
         title: String,
@@ -114,7 +153,17 @@ public struct EYZFlowPlayerOptions: Sendable {
         onLimitReached: (@MainActor @Sendable (PlaybackLimitError) -> Void)? = nil,
         onLicenseError: (@MainActor @Sendable (PlayerLicenseError) -> Void)? = nil,
         onError: (@MainActor @Sendable (String) -> Void)? = nil,
-        onClose: (@MainActor @Sendable () -> Void)? = nil
+        onClose: (@MainActor @Sendable () -> Void)? = nil,
+        recap: EYZFlowRecapSource = .stream,
+        seasonRecap: URL? = nil,
+        recapVideo: Bool? = nil,
+        recapSound: Bool? = nil,
+        preferredSubtitleLanguage: String? = nil,
+        preferredAudioLanguage: String? = nil,
+        lastWatchedAt: Date? = nil,
+        openRecapOnStart: Bool = false,
+        onRecapOpen: (@MainActor @Sendable (RecapOpening) -> Void)? = nil,
+        onRecapClose: (@MainActor @Sendable () -> Void)? = nil
     ) {
         self.streamID = streamID
         self.title = title
@@ -143,6 +192,16 @@ public struct EYZFlowPlayerOptions: Sendable {
         self.onLicenseError = onLicenseError
         self.onError = onError
         self.onClose = onClose
+        self.recap = recap
+        self.seasonRecap = seasonRecap
+        self.recapVideo = recapVideo
+        self.recapSound = recapSound
+        self.preferredSubtitleLanguage = preferredSubtitleLanguage
+        self.preferredAudioLanguage = preferredAudioLanguage
+        self.lastWatchedAt = lastWatchedAt
+        self.openRecapOnStart = openRecapOnStart
+        self.onRecapOpen = onRecapOpen
+        self.onRecapClose = onRecapClose
     }
 
     /// The source the player plays, before the access header is known.
@@ -174,4 +233,14 @@ public struct EYZFlowPlayerOptions: Sendable {
 
     /// Whether this plays with DRM.
     public var isProtected: Bool { sourceType?.isProtected ?? false }
+}
+
+/// Where the player finds the stream's recap.
+public enum EYZFlowRecapSource: Sendable, Hashable {
+    /// `{streamID}/recaps/index.json` on the stream CDN, in the viewer's language.
+    case stream
+    /// A recap VTT at this URL.
+    case url(URL)
+    /// No recap.
+    case off
 }

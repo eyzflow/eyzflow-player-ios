@@ -29,6 +29,9 @@ private let remoteJSON: JSONValue = [
         "autoHideControls": false,
         "skipButtons": false,
         "endScreen": false,
+        "recap": true,
+        "recapVideo": true,
+        "recapSound": false,
     ],
     "cast": [
         "receiverAppId": "ABCD1234",
@@ -92,6 +95,25 @@ struct PlayerConfigJSONTests {
         #expect(PlayerConfig(json: mistyped).features.adCountdown)
         #expect(PlayerConfig.defaults.features.adCountdown)
         #expect(PlayerConfig.defaults.features.json.objectValue?["adCountdown"] == .bool(true))
+    }
+
+    @Test("recap: missing is on; recapVideo and recapSound: missing is off; inline wins")
+    func recapSwitches() {
+        let saved = PlayerConfig(json: remoteObject).features
+        #expect(saved.recap && saved.recapVideo && !saved.recapSound)
+        // Saved before the recap switches existed.
+        let old = PlayerConfig(json: ["features": ["loop": true]]).features
+        #expect(old.recap)
+        #expect(!old.recapVideo)
+        #expect(!old.recapSound)
+        let off = PlayerConfig(json: ["features": ["recap": false]]).features
+        #expect(!off.recap)
+        let merged = PlayerConfig(json: remoteObject).merged(with: PlayerConfigOverride(
+            features: PlayerFeaturesOverride(recapVideo: false, recapSound: true)
+        ))
+        #expect(merged.features.recap)
+        #expect(!merged.features.recapVideo)
+        #expect(merged.features.recapSound)
     }
 
     @Test("ads.countdownSeconds: 1–30, rounded and clamped; 5 when missing or not a number")
