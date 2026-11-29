@@ -255,6 +255,72 @@ fetch as the ad markers, with or without ads.
   own player UI.
 - The dashboard's `label` is passed on, not shown.
 
+### Recap
+
+"The story so far" as a slideshow, as in the web player (0.13.0): a stack
+of photos with a title and a few lines each, from the stream's recap. iPhone
+and iPad; the loader and the rules are in `EYZFlowPlayerCore` for every
+platform, and Apple TV shows no recap yet.
+
+- **Where it comes from:** `{streamID}/recaps/index.json` on the stream CDN
+  (`EYZFlowEndpoints.streamCDN`), one WebVTT file per language, read by the
+  player itself (never as a subtitle track). The language: the app's
+  `preferredSubtitleLanguage`, then `preferredAudioLanguage`, then the
+  device's languages, else the first one. `recap: .url(…)` reads a recap VTT
+  instead, `recap: .off` turns it off, and the config's `features.recap:
+  false` too. A missing or broken recap (404, odd JSON, no slides) shows no
+  button and logs nothing.
+- **Which slides:** only those whose moment (`#t=` in the VTT) the viewer
+  has passed, at most 12: every one from the last 15 minutes, then the
+  earlier ones that matter most (`&p=1-3`), in film order. A slide without
+  its own `#t` goes with the slide before.
+- **When it is offered:** a Recap icon beside the Cast button (it shows and
+  hides with AVKit's controls) from 5 minutes in, with 2 or more slides so
+  far. For the first 20 seconds after a resume (`progressSeconds` > 0) a
+  "Recap" button also shows over the video, in the skip button's place:
+  "Catch up on the story", in the accent colour, when `lastWatchedAt` is 3
+  or more days ago. An episode with `seasonRecap` (the episodes before)
+  offers "Previously" in its first 5 minutes, with the button for its first
+  20 seconds. Nothing is offered when the film is finished or the end
+  screen shows, during ads, while casting, AirPlaying or in Picture in
+  Picture, or under the app's overlay; a skip button showing hides only the
+  button over the video.
+- **The slideshow:** the film pauses. Each photo lands from the side the
+  slideshow travels, tilted, and drifts slowly; earlier photos move back in
+  the stack, tilted the other way and darker, then fade. A blurred glow of
+  the picture tints the background, the title and text sit bottom left, and
+  there are no slide numbers. Progress segments on top, Back, Play/Pause,
+  Next and "Continue watching" at the bottom, close in the header. Each
+  slide moves on after its cue's length. Reduce Motion keeps the photos
+  still, Dynamic Type sizes the text, VoiceOver reads each slide as it
+  comes. Closing (or "Continue watching") plays on.
+- **Recap with video** (`recapVideo`, or `features.recapVideo`; default off):
+  each slide plays its own moment of the film on the front photo instead of
+  the still, from the main stream (the same `AVPlayer`, FairPlay included).
+  The still shows first, the video fades in once the moment plays. A moment
+  runs the slide's length plus a second, never closer than a second to the
+  viewer's position, at most 720p. Meanwhile nothing counts as watching: no
+  events, beats, royalty seconds, watch progress, signals or ad breaks, and
+  closing or backgrounding the app saves the viewer's own position. Closing
+  the recap puts the film back there with its volume. Season recaps, slides
+  without their own `#t`, streams with ads and Reduce Motion keep the
+  stills. The next moment is not preloaded: AVPlayer buffers only around
+  its own playhead and HLS segments go through no cache an app can warm, so
+  it would take a second player (a second FairPlay licence and a second
+  stream against the viewer's limits). Each moment seeks to the nearest
+  keyframe instead, with a short forward buffer.
+- **Sound** (`recapSound`, or `features.recapSound`; default off): with
+  recap video, the film's sound plays at 30% under the moments, fading in
+  and out over 0.6 s. A speaker button in the recap header toggles it; the
+  viewer's choice is kept on the device (`UserDefaults`,
+  `eyzflow-recap-sound`) and wins over the default.
+- **Callbacks:** `onRecapOpen` (language, title, how many slides, season or
+  not) and `onRecapClose`.
+- **Before playback:** `RecapLoader().offerBeforePlay(streamID:position:…)`
+  says whether a Recap button beside "Continue watching" on the app's film
+  page is worth showing, by the same rules; `RecapLoader().load(…)` returns
+  the recap itself.
+
 ### End screen
 
 Pass films and the next stream, and the player shows a Netflix-like end
@@ -411,6 +477,10 @@ Apple TV: a stream id, the viewer's token, a storefront and a player key, and
 a log of every playback event, and an Ad tag URL field that turns ads on
 (Google's sample tags work). The launch environment can fill it in:
 `EYZFLOW_STREAM_ID`, `EYZFLOW_AD_TAG`, and `EYZFLOW_AUTOPLAY=1` to play at once.
+The Recap section turns on recap with video and its sound, and sets how long
+ago the viewer last watched and a season recap URL (`EYZFLOW_RECAP_VIDEO=1`,
+`EYZFLOW_RECAP_SOUND=1`, `EYZFLOW_LAST_WATCHED_DAYS`); the log shows the
+recap opening and closing.
 For a device, put your Apple team in
 `Example/Config/Team.xcconfig` (git-ignored): `DEVELOPMENT_TEAM = <team id>`.
 

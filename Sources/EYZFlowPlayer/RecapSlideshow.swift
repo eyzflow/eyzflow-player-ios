@@ -202,18 +202,22 @@ struct RecapSlideshowView: View {
         GeometryReader { geo in
             let narrow = geo.size.width < 640 || geo.size.height > geo.size.width
             ZStack(alignment: .topLeading) {
-                Color.black
-                glow(geo.size)
-                vignette
+                // Edge to edge: the glow and its shade.
+                ZStack {
+                    Color.black
+                    GeometryReader { full in glow(full.size) }
+                    vignette
+                }
+                .ignoresSafeArea()
+                // Inside the safe area: the photos, the text and the buttons.
                 stack(in: geo.size, narrow: narrow)
                 copy(in: geo.size, narrow: narrow)
                 chrome(narrow: narrow)
-                    .padding(.horizontal, narrow ? 14 : 24)
-                    .padding(.vertical, narrow ? 10 : 16)
+                    .padding(.horizontal, narrow ? 14 : 8)
+                    .padding(.vertical, narrow ? 6 : 10)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
-        .ignoresSafeArea(.container, edges: .all)
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
         .accessibilityAction(.escape) { model.close() }
@@ -262,7 +266,9 @@ struct RecapSlideshowView: View {
     private func cardFrame(in size: CGSize, narrow: Bool) -> CGRect {
         if narrow {
             let width = size.width * 0.88
-            return CGRect(x: size.width * 0.06, y: max(70, size.height * 0.12), width: width, height: width * 9 / 16)
+            // Portrait: a little above the middle, clear of the header.
+            let top = size.height > size.width ? max(84, size.height * 0.2) : 70
+            return CGRect(x: size.width * 0.06, y: top, width: width, height: width * 9 / 16)
         }
         let width = size.width * 0.64
         return CGRect(x: size.width * 0.23, y: size.height * 0.14, width: width, height: width * 9 / 16)
@@ -318,7 +324,7 @@ struct RecapSlideshowView: View {
         .frame(width: narrow ? size.width - 32 : size.width * 0.76, alignment: .leading)
         .frame(maxHeight: .infinity, alignment: .bottom)
         .padding(.leading, narrow ? 16 : size.width * 0.07)
-        .padding(.bottom, narrow ? 76 : max(size.height * 0.18, 84))
+        .padding(.bottom, narrow ? 72 : max(size.height * 0.18, 72))
         .id(model.state.run)
         .transition(
             model.reduceMotion

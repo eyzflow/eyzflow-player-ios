@@ -28,6 +28,12 @@ struct LoaderView: View {
     @AppStorage("configID") private var configID = ""
     // Launch with EYZFLOW_END_SCREEN_IDS set to prefill the end screen.
     @AppStorage("endScreenIDs") private var endScreenIDs = ProcessInfo.processInfo.environment["EYZFLOW_END_SCREEN_IDS"] ?? ""
+    // Recap: the moments of the film on the photos, with sound, and how
+    // long ago the viewer last watched (3+ days shows "Catch up on the story").
+    @AppStorage("recapVideo") private var recapVideo = ProcessInfo.processInfo.environment["EYZFLOW_RECAP_VIDEO"] == "1"
+    @AppStorage("recapSound") private var recapSound = false
+    @AppStorage("lastWatchedDaysAgo") private var lastWatchedDaysAgo = ""
+    @AppStorage("seasonRecap") private var seasonRecap = ""
     @State private var log: [String] = []
 
     var body: some View {
@@ -50,6 +56,15 @@ struct LoaderView: View {
                     field("Player config (cfg_…)", text: $configID)
                     field("Ad tag URL (VAST or VMAP; turns ads on)", text: $adTag)
                     field("End screen stream IDs (comma-separated; the first is Up next)", text: $endScreenIDs)
+                }
+                Section("Recap") {
+                    Toggle("Play the film's moments", isOn: $recapVideo)
+                    Toggle("With sound", isOn: $recapSound)
+                        .disabled(!recapVideo)
+                    field("Last watched (days ago)", text: $lastWatchedDaysAgo)
+                    field("Season recap VTT URL (episodes)", text: $seasonRecap)
+                }
+                Section {
                     Button("Play", action: play)
                         .disabled(streamID.trimmed.isEmpty)
                 }
@@ -68,6 +83,9 @@ struct LoaderView: View {
             if let value = environment["EYZFLOW_START_AT"] { startAt = value }
             if let value = environment["EYZFLOW_END_SCREEN_IDS"] { endScreenIDs = value }
             if let value = environment["EYZFLOW_TYPE"] { isFilm = value != "trailer" }
+            if let value = environment["EYZFLOW_RECAP_VIDEO"] { recapVideo = value == "1" }
+            if let value = environment["EYZFLOW_RECAP_SOUND"] { recapSound = value == "1" }
+            if let value = environment["EYZFLOW_LAST_WATCHED_DAYS"] { lastWatchedDaysAgo = value }
             // Launch with EYZFLOW_AUTOPLAY=1 to play at once, for device checks.
             guard ProcessInfo.processInfo.environment["EYZFLOW_AUTOPLAY"] == "1", !streamID.trimmed.isEmpty else { return }
             try? await Task.sleep(for: .seconds(1))
@@ -111,7 +129,13 @@ struct LoaderView: View {
             onLimitReached: { limit in add("limit \(limit.code.wireName)") },
             onLicenseError: { error in add("key refused \(error.code.wireName)") },
             onError: { message in add("error: \(message)") },
-            onClose: { add("closed") }
+            onClose: { add("closed") },
+            seasonRecap: URL(string: seasonRecap.trimmed).flatMap { $0.scheme == nil ? nil : $0 },
+            recapVideo: recapVideo,
+            recapSound: recapVideo ? recapSound : nil,
+            lastWatchedAt: Double(lastWatchedDaysAgo.trimmed).map { Date.now.addingTimeInterval(-$0 * 86_400) },
+            onRecapOpen: { recap in add("recap opened: \(recap.slides) slides, \(recap.language ?? "?")\(recap.season ? " (season)" : "")") },
+            onRecapClose: { add("recap closed") }
         )
         add("▶ \(id) (\(isFilm ? "film" : "trailer"))")
         EYZFlowPlayer.present(options)
