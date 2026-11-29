@@ -86,6 +86,11 @@ struct LoaderView: View {
             if let value = environment["EYZFLOW_RECAP_VIDEO"] { recapVideo = value == "1" }
             if let value = environment["EYZFLOW_RECAP_SOUND"] { recapSound = value == "1" }
             if let value = environment["EYZFLOW_LAST_WATCHED_DAYS"] { lastWatchedDaysAgo = value }
+            if let value = environment["EYZFLOW_CATALOGUE_ID"] { catalogueID = value }
+            if let value = environment["EYZFLOW_STOREFRONT_ID"] { storefrontID = value }
+            if let value = environment["EYZFLOW_AUTHORIZATION"] { authorization = value }
+            if let value = environment["EYZFLOW_CONFIG_ID"] { configID = value }
+            if let value = environment["EYZFLOW_SEASON_RECAP"] { seasonRecap = value }
             // Launch with EYZFLOW_AUTOPLAY=1 to play at once, for device checks.
             guard ProcessInfo.processInfo.environment["EYZFLOW_AUTOPLAY"] == "1", !streamID.trimmed.isEmpty else { return }
             try? await Task.sleep(for: .seconds(1))
@@ -122,7 +127,11 @@ struct LoaderView: View {
             ),
             drmAuthorization: token.isEmpty ? nil : (isViewerToken ? "Bearer \(token)" : token),
             storefrontID: isViewerToken ? storefrontID.trimmed.nilIfEmpty : nil,
-            drmParameters: isViewerToken ? ["source": "internal"] : [:],
+            // Any other value opens no session; its storefront still finds an
+            // episode's series.
+            drmParameters: isViewerToken
+                ? ["source": "internal"]
+                : storefrontID.trimmed.nilIfEmpty.map { ["storefront_id": .string($0)] } ?? [:],
             deviceName: "Example \(PlayerPlatform.current.wireName)",
             onEvent: { event in add(event.description) },
             endScreen: endScreen(),
@@ -138,7 +147,10 @@ struct LoaderView: View {
             // an app's own Recap button on its film page would.
             openRecapOnStart: ProcessInfo.processInfo.environment["EYZFLOW_OPEN_RECAP"] == "1",
             onRecapOpen: { recap in add("recap opened: \(recap.slides) slides, \(recap.language ?? "?")\(recap.season ? " (season)" : "")") },
-            onRecapClose: { add("recap closed") }
+            onRecapClose: { add("recap closed") },
+            onEpisodeChange: { change in
+                add("episode: \(change.episode.badge) \(change.episode.streamID) (\(change.source.rawValue))")
+            }
         )
         add("▶ \(id) (\(isFilm ? "film" : "trailer"))")
         EYZFlowPlayer.present(options)

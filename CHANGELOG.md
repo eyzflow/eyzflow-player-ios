@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.10.0
+
+- Episodes (EYF-557), as in the web player 0.14.0: on an episode, a Next
+  episode button (press and hold shows the next episode's card) and an
+  Episodes button beside the Recap and Cast buttons, and an Episodes panel
+  over the right of the player with the seasons as tabs, each episode's
+  picture, number, length, progress and story, the one playing marked.
+  The end screen's "Up next" is the next episode when the app passes none.
+  The player finds the episodes from the episode's catalogue id and
+  `storefrontID` (content API), or takes `episodes: .list(…)`;
+  `episodes: .off` turns them off. A picked episode plays in place from the
+  viewer's saved position, with its own offer, watch progress, recap and
+  season recap, after `onEpisodeChange`, which can prevent it.
+- Apple TV: Next episode and Episodes in AVKit's transport bar; the
+  Episodes panel follows the Siri Remote (focus on the episode playing,
+  Select plays, Menu closes).
+- Season recaps play their episodes' moments (EYF-542): with recap video on,
+  a "Previously" slide that names its episode (`&s=`) plays that episode's
+  moment on a second, muted player (720p, the episode's own FairPlay
+  licence, no session, analytics, watch progress or royalties); a slide
+  whose episode does not play within 5 seconds keeps its still. Apple TV
+  keeps the stills for season recaps.
+- New: `EYZFlowEpisode`, `EYZFlowEpisodeSource`, `EpisodeChange`,
+  `SeriesEpisodesLoader`, `Episodes`, `RecapSlide.stream`,
+  `RecapVideo.hasEpisodeMoments`; `RecapVideo.plays` takes
+  `episodeMoments` and `secondPlayer`.
+
 ## 0.9.0
 
 - `preferredAudioLanguage` and `preferredSubtitleLanguage` now pick the
