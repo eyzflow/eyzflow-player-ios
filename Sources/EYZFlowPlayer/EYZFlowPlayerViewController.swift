@@ -1044,9 +1044,8 @@ extension EYZFlowPlayerViewController {
     fileprivate static let episodeMarker = "eyzflowEpisode"
 
     /// Whether a season recap's moments may play on a second player here.
-    /// Apple TV keeps the stills: the paused film holds its video decoder
-    /// and FairPlay session, and a second FairPlay stream next to it is not
-    /// dependable there (Apple TV HD has a single hardware decoder).
+    /// Apple TV keeps the stills: a second FairPlay player beside the paused
+    /// film could not be tried there, so it is not relied on.
     fileprivate static var playsASecondPlayer: Bool {
         #if os(tvOS)
             false
@@ -1136,26 +1135,7 @@ extension EYZFlowPlayerViewController {
         closeEpisodesPanel()
         guard !change.isPrevented, !finished else { return }
         rememberProgress()
-        var options = playback.options
-        options.streamID = episode.streamID
-        options.title = [series?.seriesTitle ?? "", episode.badge, episode.title].filter { !$0.isEmpty }.joined(separator: " · ")
-        options.description = episode.description
-        options.poster = episode.image
-        switch options.sourceType {
-        case .trailer: options.sourceType = .trailer(catalogueID: episode.catalogueID)
-        case .film: options.sourceType = .film(catalogueID: episode.catalogueID)
-        case nil: break
-        }
-        options.offerID = episode.offerID
-        options.progressSeconds = episode.startTime
-        options.autoplay = true
-        // Its own recap from the stream, and its own season recap.
-        if case .url = options.recap { options.recap = .stream }
-        options.seasonRecap = episode.seasonRecap(RecapLanguage.wanted(
-            options.preferredSubtitleLanguage, options.preferredAudioLanguage
-        ))
-        options.openRecapOnStart = false
-        options.lastWatchedAt = nil
+        let options = playback.options.switched(to: episode, seriesTitle: series?.seriesTitle)
         swapPlayback(options)
     }
 
@@ -1225,14 +1205,6 @@ extension EYZFlowPlayerViewController {
         nextEpisodeButton.removeTarget(nil, action: nil, for: .allEvents)
         nextEpisodeButton.addTarget(self, action: #selector(nextEpisodeTapped), for: .primaryActionTriggered)
         nextEpisodeButton.controlsOwner = controller
-        nextEpisodeButton.preview = { [weak self] in
-            guard let self, let next = self.neighbours.next else { return nil }
-            let labels = self.episodeLabels
-            let card = UIHostingController(rootView: NextEpisodeCard(episode: next, labels: labels))
-            card.view.backgroundColor = .clear
-            card.preferredContentSize = card.sizeThatFits(in: CGSize(width: 300, height: 1000))
-            return (card, labels.nextEpisode, { [weak self] in self?.playEpisode(next, source: .next) })
-        }
         nextEpisodeButton.pin(in: controller.view)
         episodesButton.applyStyle()
         episodesButton.removeTarget(nil, action: nil, for: .allEvents)

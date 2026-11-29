@@ -322,10 +322,9 @@ iPhone, iPad and Apple TV.
   seconds. A slide whose episode does not play (no licence for this viewer,
   an error, no frame within 5 seconds) keeps its still and the recap goes
   on. Season recaps written before EYF-542 name no episode and keep their
-  stills. **Apple TV keeps the stills for season recaps:** the paused film
-  holds the TV's video decoder and FairPlay session, and a second FairPlay
-  stream beside it is not dependable there (Apple TV HD has a single
-  hardware decoder).
+  stills. **Apple TV keeps the stills for season recaps:** a second
+  FairPlay player beside the paused film could not be tried on an Apple TV,
+  so it is not relied on there. The Simulator keeps them too (no FairPlay).
 - **Sound** (`recapSound`, or `features.recapSound`; default off): with
   recap video, the film's sound plays at 30% under the moments, fading in
   and out over 0.6 s. A speaker button in the recap header toggles it; the
@@ -355,9 +354,9 @@ On an episode, the viewer can move through the series, as in the web player
 (0.14.0, EYF-557):
 
 - **Next episode:** a round button beside the Recap and Cast buttons under
-  AVKit's top bar (it shows and hides with AVKit's controls). Pressing and
-  holding it shows the next episode's card: "S1 E4", its title, picture
-  and a line of its story.
+  AVKit's top bar (it shows and hides with AVKit's controls); VoiceOver
+  reads the next episode ("S1 E4 Episode 4"). The web player's hover card
+  has no touch equivalent here: the Episodes panel shows the same.
 - **Episodes:** a button that opens a panel over the right of the player
   while the film plays on: the seasons as tabs, each episode with its
   picture, number, length, the viewer's progress and its story, the one
@@ -384,6 +383,8 @@ On an episode, the viewer can move through the series, as in the web player
   code: the player shows "S1 E3" and "Episode 3". Or pass your own:
   `episodes: .list([EYZFlowEpisode(catalogueID:streamID:offerID:season:episode:title:…)])`;
   `episodes: .off` turns it all off. A film shows nothing.
+  **An app with its own next-episode controls gets the player's as well
+  from this version on, unless it passes `episodes: .off`.**
 - **Switching:** the picked episode plays in place, from the viewer's saved
   position (from the start when finished or nearly), as if the app had
   passed its stream, catalogue id and offer: watch progress and royalties

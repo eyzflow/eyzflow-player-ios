@@ -271,6 +271,33 @@ public struct EYZFlowPlayerOptions: Sendable {
     var episodesLanguage: String? { preferredSubtitleLanguage ?? preferredAudioLanguage }
 }
 
+extension EYZFlowPlayerOptions {
+    /// These options for `episode` in place of the one playing, as if the
+    /// app had passed it: its stream, catalogue id (same source kind), offer
+    /// and title, from the viewer's saved position, with its own recap and
+    /// season recap, playing at once. Watch progress settings stay.
+    public func switched(to episode: EYZFlowEpisode, seriesTitle: String?) -> EYZFlowPlayerOptions {
+        var options = self
+        options.streamID = episode.streamID
+        options.title = [seriesTitle ?? "", episode.badge, episode.title].filter { !$0.isEmpty }.joined(separator: " · ")
+        options.description = episode.description
+        options.poster = episode.image
+        switch sourceType {
+        case .trailer: options.sourceType = .trailer(catalogueID: episode.catalogueID)
+        case .film: options.sourceType = .film(catalogueID: episode.catalogueID)
+        case nil: break
+        }
+        options.offerID = episode.offerID
+        options.progressSeconds = episode.startTime
+        options.autoplay = true
+        if case .url = recap { options.recap = .stream }
+        options.seasonRecap = episode.seasonRecap(RecapLanguage.wanted(preferredSubtitleLanguage, preferredAudioLanguage))
+        options.openRecapOnStart = false
+        options.lastWatchedAt = nil
+        return options
+    }
+}
+
 /// Where the player finds the series' episodes.
 public enum EYZFlowEpisodeSource: Sendable, Hashable {
     /// From the content API, for an episode with a catalogue id and a

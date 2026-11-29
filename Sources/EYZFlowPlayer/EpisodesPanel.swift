@@ -343,46 +343,4 @@ final class EpisodesHostingController: UIHostingController<EpisodesPanelView> {
     #endif
 }
 
-#if os(iOS)
-/// The next episode's card, shown when the Next episode button is pressed
-/// and held (the web player shows it when pointing at the button).
-struct NextEpisodeCard: View {
-    let episode: EYZFlowEpisode
-    let labels: EpisodeLabels
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(labels.nextEpisode.uppercased())
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(.white.opacity(0.7))
-            ZStack {
-                Color.white.opacity(0.08)
-                if let image = episode.image {
-                    AsyncImage(url: image) { phase in
-                        if let picture = phase.image { picture.resizable().aspectRatio(contentMode: .fill) }
-                    }
-                }
-            }
-            .aspectRatio(16 / 9, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            HStack(spacing: 6) {
-                if !episode.badge.isEmpty { Text(episode.badge).fontWeight(.bold) }
-                Text(episode.displayTitle(labels))
-            }
-            .font(.subheadline)
-            .foregroundStyle(.white)
-            if let description = episode.description {
-                Text(description)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.75))
-                    .lineLimit(3)
-            }
-        }
-        .padding(14)
-        .frame(width: 300)
-        .background(Color(white: 0.1))
-        .environment(\.colorScheme, .dark)
-    }
-}
-#endif
 #endif

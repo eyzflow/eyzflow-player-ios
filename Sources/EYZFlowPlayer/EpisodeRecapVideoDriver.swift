@@ -43,7 +43,6 @@ final class EpisodeRecapVideoDriver: RecapVideoSurface {
         player.volume = 0
         // Only on this screen: never to an AirPlay receiver or a TV.
         player.allowsExternalPlayback = false
-        player.preventsDisplaySleepDuringVideoPlayback = false
         layerView.playerLayer.player = player
         observer = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 20), queue: .main) { [weak self] time in
             MainActor.assumeIsolated { self?.tick(time.seconds) }
