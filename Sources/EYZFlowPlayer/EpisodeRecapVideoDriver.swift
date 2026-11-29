@@ -120,6 +120,11 @@ final class EpisodeRecapVideoDriver: RecapVideoSurface {
         let source = EYZFlowSource(id: stream, title: "")
         let asset = AVURLAsset(url: source.hlsStreamURL)
         var keys: FairPlayKeyLoader?
+        if accessHeader != nil, !FairPlayKeyLoader.isSupported {
+            // FairPlay throws on the Simulator: the stills stay.
+            streamFailed(stream)
+            return
+        }
         if let accessHeader {
             let loader = FairPlayKeyLoader(configuration: .init(
                 certificateURL: source.fairplayCertificateURL,

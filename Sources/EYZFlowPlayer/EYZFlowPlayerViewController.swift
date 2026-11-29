@@ -1225,8 +1225,13 @@ extension EYZFlowPlayerViewController {
         nextEpisodeButton.removeTarget(nil, action: nil, for: .allEvents)
         nextEpisodeButton.addTarget(self, action: #selector(nextEpisodeTapped), for: .primaryActionTriggered)
         nextEpisodeButton.controlsOwner = controller
-        if nextEpisodeButton.interactions.isEmpty {
-            nextEpisodeButton.addInteraction(UIContextMenuInteraction(delegate: self))
+        nextEpisodeButton.preview = { [weak self] in
+            guard let self, let next = self.neighbours.next else { return nil }
+            let labels = self.episodeLabels
+            let card = UIHostingController(rootView: NextEpisodeCard(episode: next, labels: labels))
+            card.view.backgroundColor = .clear
+            card.preferredContentSize = card.sizeThatFits(in: CGSize(width: 300, height: 1000))
+            return (card, labels.nextEpisode, { [weak self] in self?.playEpisode(next, source: .next) })
         }
         nextEpisodeButton.pin(in: controller.view)
         episodesButton.applyStyle()
@@ -1284,38 +1289,6 @@ extension EYZFlowPlayerViewController {
     #endif
 }
 
-#if os(iOS)
-extension EYZFlowPlayerViewController: UIContextMenuInteractionDelegate {
-    /// Pressing and holding Next episode shows the next episode's card.
-    public func contextMenuInteraction(
-        _ interaction: UIContextMenuInteraction,
-        configurationForMenuAtLocation location: CGPoint
-    ) -> UIContextMenuConfiguration? {
-        guard let next = neighbours.next else { return nil }
-        let labels = episodeLabels
-        return UIContextMenuConfiguration(identifier: nil) {
-            let card = UIHostingController(rootView: NextEpisodeCard(episode: next, labels: labels))
-            card.view.backgroundColor = .clear
-            card.preferredContentSize = card.sizeThatFits(in: CGSize(width: 300, height: 1000))
-            return card
-        } actionProvider: { [weak self] _ in
-            UIMenu(children: [
-                UIAction(title: labels.nextEpisode, image: UIImage(systemName: "play.fill")) { _ in
-                    self?.playEpisode(next, source: .next)
-                },
-            ])
-        }
-    }
-
-    public func contextMenuInteraction(
-        _ interaction: UIContextMenuInteraction,
-        willPerformPreviewActionForMenuWith configuration: UIContextMenuConfiguration,
-        animator: any UIContextMenuInteractionCommitAnimating
-    ) {
-        animator.addCompletion { [weak self] in self?.nextEpisodeTapped() }
-    }
-}
-#endif
 
 // MARK: - Ads
 

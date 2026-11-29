@@ -239,8 +239,27 @@ final class RecapIconButton: ControlsOverlayButton {
 /// The Next episode button (EYF-557), as in the web player's control bar.
 @MainActor
 final class NextEpisodeButton: ControlsOverlayButton {
+    /// Pressing and holding shows the next episode's card (`card`) with a
+    /// Play action (`title`, `play`); nil shows nothing.
+    var preview: (() -> (card: UIViewController, title: String, play: () -> Void)?)?
+
     func applyStyle() {
         applyStyle(image: UIImage(systemName: "forward.end.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)))
+        isContextMenuInteractionEnabled = true
+    }
+
+    override func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction,
+        configurationForMenuAtLocation location: CGPoint
+    ) -> UIContextMenuConfiguration? {
+        guard let preview = preview?() else { return nil }
+        return UIContextMenuConfiguration(identifier: nil) {
+            preview.card
+        } actionProvider: { _ in
+            UIMenu(children: [
+                UIAction(title: preview.title, image: UIImage(systemName: "play.fill")) { _ in preview.play() },
+            ])
+        }
     }
 }
 

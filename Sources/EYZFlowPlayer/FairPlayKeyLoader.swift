@@ -38,6 +38,16 @@ final class FairPlayKeyLoader: NSObject, AVContentKeySessionDelegate, @unchecked
     private var _lastErrorMessage: String?
     private var _onError: (@Sendable (String) -> Void)?
 
+    /// FairPlay runs on devices only: `AVContentKeySession` throws on the
+    /// Simulator.
+    static var isSupported: Bool {
+        #if targetEnvironment(simulator)
+            false
+        #else
+            true
+        #endif
+    }
+
     init(configuration: Configuration, urlSession: URLSession = .shared) {
         self.configuration = configuration
         self.urlSession = urlSession

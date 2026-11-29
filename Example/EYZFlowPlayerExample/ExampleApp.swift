@@ -117,7 +117,9 @@ struct LoaderView: View {
             title: title.trimmed.isEmpty ? id : title.trimmed,
             sourceType: isFilm
                 ? .film(catalogueID: catalogueID.trimmed.isEmpty ? id : catalogueID.trimmed)
-                : .trailer(catalogueID: id),
+                // A trailer with a catalogue id (e.g. an episode's, to find
+                // its series with a clear stream on the Simulator).
+                : .trailer(catalogueID: catalogueID.trimmed.isEmpty ? id : catalogueID.trimmed),
             progressSeconds: Double(startAt.trimmed),
             playerKey: playerKey.trimmed.nilIfEmpty,
             configID: configID.trimmed.nilIfEmpty,
