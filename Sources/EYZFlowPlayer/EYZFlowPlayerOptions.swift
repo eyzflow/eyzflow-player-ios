@@ -107,11 +107,16 @@ public struct EYZFlowPlayerOptions: Sendable {
     /// toggles it, and the viewer's choice is remembered on the device. Nil:
     /// the config's `features.recapSound` (default off).
     public var recapSound: Bool?
-    /// The language the viewer picked for subtitles in the app (e.g. "de"):
-    /// the recap in that language first, then `preferredAudioLanguage`,
-    /// then the device's languages.
+    /// The language the viewer picked for subtitles in the app (BCP 47,
+    /// e.g. "de"): subtitles in it show from the start when the stream has
+    /// them, and the recap comes in it first, then in
+    /// `preferredAudioLanguage`, then in the device's languages. The viewer
+    /// can still change the subtitles.
     public var preferredSubtitleLanguage: String?
-    /// The language the viewer picked for audio in the app.
+    /// The language the viewer picked for audio in the app (BCP 47, e.g.
+    /// "de"): the film starts in it when the stream has it, otherwise in
+    /// AVPlayer's pick. Recap moments play in it too, and the viewer's own
+    /// audio comes back when the recap closes.
     public var preferredAudioLanguage: String?
     /// When the viewer last watched this film. Resuming 3 or more days later
     /// shows the Recap button prominently ("Catch up").

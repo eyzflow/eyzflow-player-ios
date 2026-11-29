@@ -24,6 +24,31 @@ extension AVPlayerItem {
         return tracks
     }
 
+    /// The app's audio and subtitle languages (`EYZFlowPlayerOptions`), each
+    /// when the stream has it; otherwise AVPlayer's own pick stays.
+    /// Subtitles take a full track over a forced-only one.
+    func selectPreferredLanguages(audio: String?, subtitles: String?,
+                                  audioGroup: AVMediaSelectionGroup?, subtitleGroup: AVMediaSelectionGroup?) {
+        if let audio, let audioGroup { selectAudio(audio, in: audioGroup) }
+        if let subtitles, let subtitleGroup {
+            let matching = subtitleGroup.options.filter { CastTrackSelection.matches(subtitles, language(of: $0)) }
+            let full = matching.first { !$0.hasMediaCharacteristic(.containsOnlyForcedSubtitles) }
+            if let option = full ?? matching.first { select(option, in: subtitleGroup) }
+        }
+    }
+
+    /// Selects the audio option in `language`, if the stream has one and it
+    /// is not already playing. Returns whether the selection changed.
+    @discardableResult
+    func selectAudio(_ language: String, in group: AVMediaSelectionGroup) -> Bool {
+        if let current = currentMediaSelection.selectedMediaOption(in: group),
+           CastTrackSelection.matches(language, self.language(of: current)) { return false }
+        guard let option = group.options.first(where: { CastTrackSelection.matches(language, self.language(of: $0)) })
+        else { return false }
+        select(option, in: group)
+        return true
+    }
+
     func restoreCastTracks(_ tracks: CastTrackSelection, audioGroup: AVMediaSelectionGroup?, subtitleGroup: AVMediaSelectionGroup?) {
         func select(_ tag: String?, in group: AVMediaSelectionGroup?) {
             guard let tag, let group else { return }
