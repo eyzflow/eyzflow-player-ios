@@ -3,7 +3,7 @@ import EYZFlowPlayerCore
 import UIKit
 
 /// The Recap button over the video, shaped like the skip button and in its
-/// place (the two never show together), with the photo-stack icon. Right
+/// place (the two never show together), with the clock-with-back-arrow icon. Right
 /// after a resume, or at an episode's start with a season recap, for 20
 /// seconds. Prominent: in the theme's accent colour, slightly larger.
 final class RecapOfferButton: UIButton {
@@ -61,7 +61,7 @@ final class RecapOfferButton: UIButton {
         var configuration = UIButton.Configuration.filled()
         configuration.title = label
         configuration.image = UIImage(
-            systemName: "photo.stack",
+            systemName: "clock.arrow.circlepath",
             withConfiguration: UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .medium)
         )
         configuration.imagePadding = 8

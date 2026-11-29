@@ -226,11 +226,11 @@ final class CastButton: ControlsOverlayButton {
     }
 }
 
-/// The Recap button beside it: a stack of photos.
+/// The Recap button beside it: a clock with a back arrow, as in the web player.
 @MainActor
 final class RecapIconButton: ControlsOverlayButton {
     func applyStyle() {
-        applyStyle(image: UIImage(systemName: "photo.stack", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)))
+        applyStyle(image: UIImage(systemName: "clock.arrow.circlepath", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)))
     }
 }
 #endif
