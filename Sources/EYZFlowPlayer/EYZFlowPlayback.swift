@@ -112,6 +112,9 @@ public final class EYZFlowPlayback {
     /// signals or ads) and the exit paths save this position.
     private(set) var recapHold: Double?
     private var heldPlayback: (resolution: CGSize, buffer: Double)?
+    /// The viewer's audio while the recap's moments play in the app's audio
+    /// language; put back when the recap closes. Nil when unchanged.
+    private var heldAudio: AVMediaSelectionOption?
 
     #if canImport(GoogleInteractiveMediaAds)
     /// Shows the ads; without one (an app with its own player UI) no ads
@@ -462,6 +465,10 @@ public final class EYZFlowPlayback {
         self.player = player
         activateAudioSession()
         observe(player: player, item: item)
+        // The asset's tracks load alongside the item, so the app's languages
+        // (or the TV's, coming back from Cast) are selected as early as
+        // AVFoundation knows them, not after the film already speaks.
+        loadMediaSelectionGroups()
         state = .playing
         startContent(player)
     }
@@ -685,19 +692,32 @@ public final class EYZFlowPlayback {
             let audio = try? await item.asset.loadMediaSelectionGroup(for: .audible)
             let subtitles = try? await item.asset.loadMediaSelectionGroup(for: .legible)
             guard let self, self.item === item, !Task.isCancelled else { return }
-            audioGroup = audio
-            subtitleGroup = subtitles
+            // The groups are set after the starting selection, so it is not
+            // reported as the viewer switching tracks.
+            defer {
+                audioGroup = audio
+                subtitleGroup = subtitles
+                lastAudioLanguage = audio.flatMap { item.currentMediaSelection.selectedMediaOption(in: $0)?.extendedLanguageTag }
+                lastSubtitleLanguage = subtitles.flatMap { item.currentMediaSelection.selectedMediaOption(in: $0)?.extendedLanguageTag }
+            }
             if let handoffTracks {
+                // Back from the TV: what it played wins over the app's languages.
                 item.restoreCastTracks(handoffTracks, audioGroup: audio, subtitleGroup: subtitles)
                 self.handoffTracks = nil
+            } else {
+                item.selectPreferredLanguages(
+                    audio: options.preferredAudioLanguage,
+                    subtitles: options.preferredSubtitleLanguage,
+                    audioGroup: audio,
+                    subtitleGroup: subtitles
+                )
             }
-            lastAudioLanguage = audio.flatMap { item.currentMediaSelection.selectedMediaOption(in: $0)?.extendedLanguageTag }
-            lastSubtitleLanguage = subtitles.flatMap { item.currentMediaSelection.selectedMediaOption(in: $0)?.extendedLanguageTag }
         }
     }
 
     private func mediaSelectionChanged() {
-        guard let item else { return }
+        // The recap's own audio language is not the viewer switching.
+        guard recapHold == nil, let item else { return }
         let selection = item.currentMediaSelection
         if let audioGroup {
             let language = selection.selectedMediaOption(in: audioGroup)?.extendedLanguageTag
@@ -773,6 +793,7 @@ public final class EYZFlowPlayback {
         signals.report(nil)
         recapHold = nil
         heldPlayback = nil
+        heldAudio = nil
         player?.replaceCurrentItem(with: nil)
         player = nil
         updateEndScreen()
@@ -880,6 +901,12 @@ extension EYZFlowPlayback {
         // Each moment is a few seconds long and the next one is a seek away:
         // buffering further ahead only fetches what is thrown away.
         item.preferredForwardBufferDuration = 10
+        // The moments speak the app's audio language, whatever the viewer
+        // switched to; their own choice comes back with `endRecapHold`.
+        if let language = options.preferredAudioLanguage, let audioGroup {
+            let current = item.currentMediaSelection.selectedMediaOption(in: audioGroup)
+            if item.selectAudio(language, in: audioGroup) { heldAudio = current }
+        }
         #if canImport(GoogleInteractiveMediaAds)
             updateAdCountdown()
         #endif
@@ -896,6 +923,10 @@ extension EYZFlowPlayback {
             player.pause()
             item.preferredMaximumResolution = heldPlayback?.resolution ?? .zero
             item.preferredForwardBufferDuration = heldPlayback?.buffer ?? 0
+            if let heldAudio, let audioGroup {
+                item.select(heldAudio, in: audioGroup)
+            }
+            heldAudio = nil
             if abs(player.currentTime().seconds - held) > 0.05 {
                 await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                     let once = OnceContinuation(continuation)

@@ -37,5 +37,37 @@ struct CastMediaSelectionTests {
         #expect(returning.castTracks(audioGroup: newAudio, subtitleGroup: newText)
                 == .init(audioLanguage: "en", subtitles: .off))
     }
+
+    @Test("The app's preferred languages pick the starting audio and subtitles, in any spelling")
+    func preferredLanguages() async throws {
+        let url = try #require(Bundle.module.url(forResource: "tracks", withExtension: "mp4", subdirectory: "Fixtures"))
+        let item = AVPlayerItem(url: url)
+        let audio = try #require(try await item.asset.loadMediaSelectionGroup(for: .audible))
+        let text = try #require(try await item.asset.loadMediaSelectionGroup(for: .legible))
+        item.select(audio.options.first { $0.extendedLanguageTag == "en" }, in: audio)
+        item.select(nil, in: text)
+
+        item.selectPreferredLanguages(audio: "ger", subtitles: "de-DE", audioGroup: audio, subtitleGroup: text)
+        #expect(item.castTracks(audioGroup: audio, subtitleGroup: text) == .init(audioLanguage: "de", subtitles: .language("de")))
+
+        // Not in the stream, or not given: the selection stays.
+        item.selectPreferredLanguages(audio: "ja", subtitles: nil, audioGroup: audio, subtitleGroup: text)
+        #expect(item.castTracks(audioGroup: audio, subtitleGroup: text) == .init(audioLanguage: "de", subtitles: .language("de")))
+    }
+
+    @Test("Selecting the recap's audio language reports whether it switched")
+    func recapAudio() async throws {
+        let url = try #require(Bundle.module.url(forResource: "tracks", withExtension: "mp4", subdirectory: "Fixtures"))
+        let item = AVPlayerItem(url: url)
+        let audio = try #require(try await item.asset.loadMediaSelectionGroup(for: .audible))
+        let english = try #require(audio.options.first { $0.extendedLanguageTag == "en" })
+        item.select(english, in: audio)
+
+        #expect(item.selectAudio("deu", in: audio))
+        #expect(!item.selectAudio("de", in: audio))
+        #expect(!item.selectAudio("ja", in: audio))
+        item.select(english, in: audio)
+        #expect(item.castTracks(audioGroup: audio, subtitleGroup: nil).audioLanguage == "en")
+    }
 }
 #endif

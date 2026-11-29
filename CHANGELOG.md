@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0
+
+- `preferredAudioLanguage` and `preferredSubtitleLanguage` now pick the
+  film's starting audio and subtitles when the stream has them (EYF-539), as
+  in the web player; `de`, `de-DE`, `deu` and `ger` all match. Before, they
+  only chose the recap's language. Tracks handed back from Cast still win.
+- Recap video moments play in `preferredAudioLanguage`; the viewer's own
+  audio comes back when the recap closes, with no audio-track event.
+
 ## 0.8.0
 
 - Recap (EYF-538), as in the web player 0.13.0: "the story so far" as a

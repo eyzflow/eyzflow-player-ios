@@ -31,7 +31,7 @@ the module `GoogleInteractiveMediaAds`.
 ## Install
 
 ```swift
-.package(url: "https://github.com/eyzflow/eyzflow-player-ios", from: "0.8.0"),
+.package(url: "https://github.com/eyzflow/eyzflow-player-ios", from: "0.9.0"),
 // …
 .product(name: "EYZFlowPlayer", package: "EYZFlowPlayer"),
 ```
@@ -53,7 +53,9 @@ EYZFlowPlayer.present(EYZFlowPlayerOptions(
     storefrontID: storefrontID,                 // stream and device limits
     offerID: offerID,                           // royalties: the seconds watched
     onLimitReached: { limit in /* STREAM_LIMIT, DEVICE_LIMIT, … */ },
-    onClose: { /* the viewer closed the player */ }
+    onClose: { /* the viewer closed the player */ },
+    preferredSubtitleLanguage: "de",            // German subtitles from the start, when there
+    preferredAudioLanguage: "de"                // start in German audio when the stream has it
 ))
 ```
 
@@ -301,7 +303,9 @@ iPhone, iPad and Apple TV.
   viewer's position, at most 720p. Meanwhile nothing counts as watching: no
   events, beats, royalty seconds, watch progress, signals or ad breaks, and
   closing or backgrounding the app saves the viewer's own position. Closing
-  the recap puts the film back there with its volume. Season recaps, slides
+  the recap puts the film back there with its volume. The moments play in
+  `preferredAudioLanguage` when the stream has it, and the viewer's own
+  audio comes back when the recap closes. Season recaps, slides
   without their own `#t`, streams with ads and Reduce Motion keep the
   stills. The next moment is not preloaded: AVPlayer buffers only around
   its own playhead and HLS segments go through no cache an app can warm, so
@@ -447,7 +451,7 @@ code (`DEVICE_LIMIT`, `APP_NOT_ALLOWED`, …) fails with that code.
 | Type | Does |
 | --- | --- |
 | `EYZFlowEndpoints` | API and stream CDN origins (production by default). |
-| `PlayerPlatform`, `PlayerApp`, `eyzflowPlayerVersion` | What the player says it is (`ios`, `tvos`, …; `ios/0.8.0`). |
+| `PlayerPlatform`, `PlayerApp`, `eyzflowPlayerVersion` | What the player says it is (`ios`, `tvos`, …; `ios/0.9.0`). |
 | `PlayerLicenseClient.acquire(_:)`, `PlayerLicenseSession` | Player key check and renewal (at `refresh_after`, never sooner than 10 s, a minute after a failure, a refusal reported once). |
 | `PlaybackSessionClient` `open` / `heartbeat` / `close` | Stream and device limits (`X-Device-Id`, `platform`). |
 | `buildAccessToken(_:parameters:)` | The DRM `access-token` header. |
