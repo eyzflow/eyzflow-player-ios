@@ -4,6 +4,40 @@ import Combine
 import EYZFlowPlayerCore
 import UIKit
 
+/// Where a recap's moments play: a player layer on the front photo, which
+/// fades in over the still once the moment is on screen. The film's own
+/// moments (`RecapVideoDriver`) and a season recap's episodes
+/// (`EpisodeRecapVideoDriver`) both show through it.
+@MainActor
+class RecapVideoSurface: ObservableObject {
+    /// The front photo's video: the player's picture, shown over the still.
+    let layerView = PlayerLayerView()
+    /// The moment plays: the video fades in over the still.
+    @Published var showing = false
+    /// The sound under the moments.
+    @Published var sound: Bool
+
+    /// The front photo's landing; the video appears only after it, on the
+    /// photo at rest.
+    static let landSeconds = 0.85
+
+    init(sound: Bool) {
+        self.sound = sound
+        layerView.playerLayer.videoGravity = .resizeAspectFill
+        layerView.isUserInteractionEnabled = false
+    }
+
+    /// Plays `slide`'s moment, if it has one: the still shows until the
+    /// photo has landed and the moment plays.
+    func show(_ slide: RecapSlide, seconds: Double) {}
+    /// The slideshow paused, or finished: the moment holds still with it.
+    func setPaused(_ value: Bool) {}
+    /// The viewer's speaker button.
+    func setSound(_ on: Bool) {}
+    /// The recap closed.
+    func end() {}
+}
+
 /// The recap's moments of the film, played on the film's own `AVPlayer` (the
 /// main stream, FairPlay included) in a layer on the front photo, while the
 /// playback holds every reporter (`EYZFlowPlayback.beginRecapHold`). One
@@ -17,14 +51,7 @@ import UIKit
 /// picture is capped at 720p and the forward buffer kept short, so every
 /// seek fetches little.
 @MainActor
-final class RecapVideoDriver: ObservableObject {
-    /// The front photo's video: the player's picture, shown over the still.
-    let layerView = PlayerLayerView()
-    /// The moment plays: the video fades in over the still.
-    @Published private(set) var showing = false
-    /// The film's sound under the moments.
-    @Published private(set) var sound: Bool
-
+final class RecapVideoDriver: RecapVideoSurface {
     private let player: AVPlayer
     private let viewerPosition: Double
     private let saved: (volume: Float, muted: Bool)
@@ -36,20 +63,14 @@ final class RecapVideoDriver: ObservableObject {
     private var nextID = 0
     private var ended = false
 
-    /// The front photo's landing; the video appears only after it, on the
-    /// photo at rest.
-    static let landSeconds = 0.85
-
     init(player: AVPlayer, viewerPosition: Double, defaultSound: Bool, defaults: UserDefaults = .standard) {
         self.player = player
         self.viewerPosition = viewerPosition
         self.defaults = defaults
         saved = (player.volume, player.isMuted)
-        sound = RecapVideo.sound(stored: defaults.string(forKey: RecapVideo.soundDefaultsKey), defaultOn: defaultSound)
+        super.init(sound: RecapVideo.sound(stored: defaults.string(forKey: RecapVideo.soundDefaultsKey), defaultOn: defaultSound))
         player.isMuted = true
         player.volume = 0
-        layerView.playerLayer.videoGravity = .resizeAspectFill
-        layerView.isUserInteractionEnabled = false
         observer = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 20), queue: .main) { [weak self] time in
             MainActor.assumeIsolated { self?.tick(time.seconds) }
         }
@@ -62,9 +83,7 @@ final class RecapVideoDriver: ObservableObject {
         layerView.playerLayer.player = player
     }
 
-    /// Plays `slide`'s moment, if it has one: the still shows until the
-    /// photo has landed and the moment plays.
-    func show(_ slide: RecapSlide, seconds: Double) {
+    override func show(_ slide: RecapSlide, seconds: Double) {
         guard !ended else { return }
         stopMoment()
         guard let moment = RecapVideoMoment.for(slide, slideSeconds: seconds, viewerPosition: viewerPosition) else { return }
@@ -85,7 +104,7 @@ final class RecapVideoDriver: ObservableObject {
     }
 
     /// The slideshow paused, or finished: the moment holds still with it.
-    func setPaused(_ value: Bool) {
+    override func setPaused(_ value: Bool) {
         paused = value
         guard let current, !ended else { return }
         if value {
@@ -97,7 +116,7 @@ final class RecapVideoDriver: ObservableObject {
 
     /// The viewer's speaker button: remembered on the device, and it wins
     /// over the player's default from then on.
-    func setSound(_ on: Bool) {
+    override func setSound(_ on: Bool) {
         sound = on
         defaults.set(on ? "on" : "off", forKey: RecapVideo.soundDefaultsKey)
         tick(player.currentTime().seconds)
@@ -116,7 +135,7 @@ final class RecapVideoDriver: ObservableObject {
 
     /// The recap closed: the player's sound back as it was and the layer
     /// let go, so AVKit's player can take the picture again.
-    func end() {
+    override func end() {
         guard !ended else { return }
         stopMoment()
         ended = true

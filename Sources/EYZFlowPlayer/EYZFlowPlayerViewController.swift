@@ -1,6 +1,7 @@
 #if os(iOS) || os(tvOS)
 import AVKit
 import EYZFlowPlayerCore
+import SwiftUI
 import UIKit
 
 /// The EYZFlow player, full screen. Present it, or call
@@ -87,11 +88,23 @@ public final class EYZFlowPlayerViewController: UIViewController {
     /// The recap while it shows.
     private var recapScreen: RecapHostingController?
     /// The film's moments on its photos, while a recap with video shows.
-    private var recapVideo: RecapVideoDriver?
+    private var recapVideo: RecapVideoSurface?
     /// When this screen opened: "after a long break" is measured from here.
     private let openedAt = Date()
     /// `openRecapOnStart` was handled for the playback playing.
     private var recapOnStartHandled = false
+
+    /// The series' episodes (EYF-557): the app's own, or found once for the
+    /// app's episode. Kept across episode switches.
+    private var series: SeriesEpisodes?
+    /// The Episodes panel while it shows.
+    private var episodesPanel: EpisodesHostingController?
+    /// What the episode controls offer now, so they are set only on a change.
+    private var episodeControlsKey: String?
+    #if os(iOS)
+    private let nextEpisodeButton = NextEpisodeButton(type: .system)
+    private let episodesButton = EpisodesIconButton(type: .system)
+    #endif
 
     #if os(tvOS) && canImport(GoogleInteractiveMediaAds)
     /// IMA draws ads here: a screen presented over AVKit's player for each
@@ -179,6 +192,7 @@ public final class EYZFlowPlayerViewController: UIViewController {
         #if os(iOS)
             setUpCast()
         #endif
+        loadSeries()
         Task { await playback.start() }
     }
 
@@ -285,6 +299,7 @@ public final class EYZFlowPlayerViewController: UIViewController {
             addCastButton(to: controller)
             addSkipButton(to: controller)
             addRecapButtons(to: controller)
+            addEpisodeButtons(to: controller)
         #elseif canImport(GoogleInteractiveMediaAds)
             addAdCountdownView(to: controller)
             syncAdScreen()
@@ -292,6 +307,7 @@ public final class EYZFlowPlayerViewController: UIViewController {
         // A new player controller (after casting) has no offer yet.
         skipOffered = nil
         recapControlsKey = nil
+        episodeControlsKey = nil
         renderSkip()
         renderRecapOffer()
     }
@@ -351,6 +367,15 @@ public final class EYZFlowPlayerViewController: UIViewController {
         guard !isInAdBreak, playback.state == .playing else { return nil }
         // The viewer opened it: it wins while it shows.
         if let recapScreen { return recapScreen }
+        if let episodesPanel {
+            // The end screen, when it comes, takes its place.
+            if let phase = playback.endScreenPhase, playback.endScreen != nil,
+               !dismissedMoments.contains("end:\(phase.rawValue)") {
+                self.episodesPanel = nil
+            } else {
+                return episodesPanel
+            }
+        }
         let ended = playback.isAtEnd
         let signal = ended ? nil : playback.activeSignal
         let moment = ended ? "ended" : signal.map { "signal:\($0.id)" }
@@ -367,7 +392,7 @@ public final class EYZFlowPlayerViewController: UIViewController {
             overlayMoment = nil
             overlayController = nil
         }
-        guard let phase = playback.endScreenPhase, let options = playback.options.endScreen,
+        guard let phase = playback.endScreenPhase, let options = playback.endScreen,
               !dismissedMoments.contains("end:\(phase.rawValue)") else { return nil }
         if let endScreen {
             endScreen.setPhase(phase)
@@ -469,6 +494,12 @@ public final class EYZFlowPlayerViewController: UIViewController {
     /// The viewer, or the countdown, picked a film: the app hears it first;
     /// unless it prevents it, the film plays here.
     private func picked(_ item: EndScreenItem, autoplay: Bool) {
+        // The next episode as "Up next": played as an episode.
+        if let id = item.userInfo[Self.episodeMarker]?.stringValue,
+           let episode = series?.episodes.first(where: { $0.catalogueID == id }) {
+            playEpisode(episode, source: .upNext)
+            return
+        }
         let selection = EndScreenSelection(item: item, autoplay: autoplay)
         playback.options.endScreen?.onSelect?(selection)
         guard !selection.isPrevented else { return }
@@ -497,8 +528,16 @@ public final class EYZFlowPlayerViewController: UIViewController {
         // catalogue id of its own here: it saves nothing to the EYZFlow watch
         // history. An app's own store still gets it, as before.
         if options.watchProgressStore == nil { options.saveWatchProgress = false }
+        swapPlayback(options)
+    }
+
+    /// The playback for `options` replaces the one playing, in the same
+    /// AVKit player: the old one closed (position, last beat, session), the
+    /// new one with its own key check, session and FairPlay.
+    private func swapPlayback(_ options: EYZFlowPlayerOptions) {
         // A recap belongs to the film it was opened on.
         dropRecap()
+        closeEpisodesPanel()
         let old = playback
         placeVideo(corner: false)
         unhook(old)
@@ -510,6 +549,8 @@ public final class EYZFlowPlayerViewController: UIViewController {
         overlayMoment = nil
         overlayController = nil
         skipOffered = nil
+        episodeControlsKey = nil
+        updateUpNext()
         renderSkip()
         syncOverPlayer()
         render(next.state)
@@ -779,6 +820,7 @@ extension EYZFlowPlayerViewController {
             let castShown = castButton.superview != nil && !castButton.isHidden
             recapIcon.slot = castShown ? 1 : 0
             recapIcon.isHidden = offer == nil
+            renderEpisodeButtons(after: (castShown ? 1 : 0) + (offer == nil ? 0 : 1))
             recapIcon.accessibilityLabel = iconAccessibilityLabel
             recapOfferButton.show(label: buttonLabel, hint: labels.openRecap, prominent: offer?.prominent ?? false)
             #if canImport(GoogleInteractiveMediaAds)
@@ -808,18 +850,21 @@ extension EYZFlowPlayerViewController {
     ) {
         guard let playerController else { return }
         let skip = skipOffered
-        let key = [offer.map { "\($0.kind)" } ?? "-", iconLabel, buttonLabel ?? "-", skip?.id ?? "-"].joined(separator: "|")
+        let episodes = tvEpisodeItems()
+        let key = [offer.map { "\($0.kind)" } ?? "-", iconLabel, buttonLabel ?? "-", skip?.id ?? "-", episodes.key].joined(separator: "|")
         guard key != recapControlsKey else { return }
         recapControlsKey = key
         let image = UIImage(systemName: "clock.arrow.circlepath")
+        // Next episode and Episodes first, then Recap: the transport bar's
+        // own order on streaming apps.
+        var items = episodes.items
         if let offer {
             let kind = offer.kind
             let item = UIAction(title: iconLabel, image: image) { [weak self] _ in self?.openRecap(kind) }
             item.accessibilityLabel = iconAccessibilityLabel
-            playerController.transportBarCustomMenuItems = [item]
-        } else {
-            playerController.transportBarCustomMenuItems = []
+            items.append(item)
         }
+        playerController.transportBarCustomMenuItems = items
         if let skip {
             playerController.contextualActions = [
                 UIAction(title: skip.skipLabel()) { [weak self] _ in self?.playback.skipSignal() },
@@ -901,16 +946,29 @@ extension EYZFlowPlayerViewController {
         guard !slides.isEmpty else { return }
         playback.pause()
 
+        closeEpisodesPanel()
+
         let options = playback.options
         let config = playback.config.features
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
-        var driver: RecapVideoDriver?
-        if RecapVideo.plays(
+        var driver: RecapVideoSurface?
+        let episodeMoments = kind == .season && RecapVideo.hasEpisodeMoments(slides)
+        let plays = RecapVideo.plays(
             asked: options.recapVideo ?? config.recapVideo,
             season: kind == .season,
+            episodeMoments: episodeMoments,
+            secondPlayer: Self.playsASecondPlayer,
             ads: playback.hasAds,
             reduceMotion: reduceMotion
-        ), let player = playback.player, let viewer = playback.beginRecapHold() {
+        )
+        if plays, kind == .season {
+            // The earlier episodes' moments, on a second player of their own:
+            // the film stays paused in AVKit's player, reporting nothing.
+            driver = EpisodeRecapVideoDriver(
+                accessHeader: options.isProtected ? playback.accessHeader : nil,
+                defaultSound: options.recapSound ?? config.recapSound
+            )
+        } else if plays, let player = playback.player, let viewer = playback.beginRecapHold() {
             let video = RecapVideoDriver(player: player, viewerPosition: viewer, defaultSound: options.recapSound ?? config.recapSound)
             // A player shows in one layer at a time: the front photo's now.
             playerController.player = nil
@@ -978,6 +1036,286 @@ extension EYZFlowPlayerViewController {
         if endScreen?.videoView.playerLayer.player !== player { playerController.player = player }
     }
 }
+
+// MARK: - Episodes
+
+extension EYZFlowPlayerViewController {
+    /// Marks the end screen's "Up next" as the next episode (its catalogue id).
+    fileprivate static let episodeMarker = "eyzflowEpisode"
+
+    /// Whether a season recap's moments may play on a second player here.
+    /// Apple TV keeps the stills: the paused film holds its video decoder
+    /// and FairPlay session, and a second FairPlay stream next to it is not
+    /// dependable there (Apple TV HD has a single hardware decoder).
+    fileprivate static var playsASecondPlayer: Bool {
+        #if os(tvOS)
+            false
+        #else
+            true
+        #endif
+    }
+
+    /// The series' episodes: the app's own, or, for an episode on a
+    /// storefront, found once from the content API.
+    fileprivate func loadSeries() {
+        let options = playback.options
+        switch options.episodes {
+        case .off:
+            return
+        case .list(let list):
+            series = SeriesEpisodes(seriesTitle: "", episodes: Episodes.sorted(list))
+            episodesChanged()
+        case .automatic:
+            guard let catalogueID = options.sourceType?.catalogueID, !catalogueID.isEmpty,
+                  let storefrontID = options.episodesStorefrontID else { return }
+            let loader = SeriesEpisodesLoader(endpoints: options.endpoints)
+            Task { [weak self] in
+                let found = await loader.load(
+                    storefrontID: storefrontID,
+                    catalogueID: catalogueID,
+                    authorization: options.drmAuthorization,
+                    language: options.episodesLanguage
+                )
+                guard let self, !self.finished, let found else { return }
+                self.series = found
+                self.episodesChanged()
+            }
+        }
+    }
+
+    /// The episode playing and its neighbours, by its catalogue id or stream.
+    fileprivate var neighbours: EpisodeNeighbours {
+        guard let series else { return EpisodeNeighbours() }
+        return Episodes.neighbours(
+            series.episodes,
+            catalogueID: playback.options.sourceType?.catalogueID,
+            streamID: playback.options.streamID
+        )
+    }
+
+    fileprivate var episodeLabels: EpisodeLabels {
+        EpisodeLabels.for(playback.options.episodesLanguage)
+    }
+
+    private func episodesChanged() {
+        updateUpNext()
+        episodeControlsKey = nil
+        recapControlsKey = nil
+        renderRecapOffer()
+    }
+
+    /// The end screen's "Up next" is the next episode when the app passes
+    /// none; the app's films stay in the row.
+    func updateUpNext() {
+        let app = playback.options.endScreen
+        guard let next = neighbours.next, app?.nextUp == nil, app?.enabled ?? true else {
+            playback.setEndScreen(app)
+            return
+        }
+        var screen = app ?? EYZFlowEndScreen()
+        let title = next.displayTitle(episodeLabels)
+        screen.nextUp = EndScreenItem(
+            streamID: next.streamID,
+            title: title.isEmpty ? next.badge : title,
+            poster: next.image,
+            description: next.description,
+            duration: next.duration.map { .milliseconds(Int64($0 * 1000)) },
+            badge: next.badge.isEmpty ? nil : next.badge,
+            sourceType: .film(catalogueID: next.catalogueID),
+            userInfo: [Self.episodeMarker: .string(next.catalogueID)]
+        )
+        playback.setEndScreen(screen)
+    }
+
+    /// The viewer picked `episode`: the app hears it first; unless it
+    /// prevents it, the episode plays here from the viewer's saved position,
+    /// as if the app had passed it.
+    func playEpisode(_ episode: EYZFlowEpisode, source: EpisodeChange.Source) {
+        let change = EpisodeChange(episode: episode, source: source)
+        playback.options.onEpisodeChange?(change)
+        closeEpisodesPanel()
+        guard !change.isPrevented, !finished else { return }
+        rememberProgress()
+        var options = playback.options
+        options.streamID = episode.streamID
+        options.title = [series?.seriesTitle ?? "", episode.badge, episode.title].filter { !$0.isEmpty }.joined(separator: " · ")
+        options.description = episode.description
+        options.poster = episode.image
+        switch options.sourceType {
+        case .trailer: options.sourceType = .trailer(catalogueID: episode.catalogueID)
+        case .film: options.sourceType = .film(catalogueID: episode.catalogueID)
+        case nil: break
+        }
+        options.offerID = episode.offerID
+        options.progressSeconds = episode.startTime
+        options.autoplay = true
+        // Its own recap from the stream, and its own season recap.
+        if case .url = options.recap { options.recap = .stream }
+        options.seasonRecap = episode.seasonRecap(RecapLanguage.wanted(
+            options.preferredSubtitleLanguage, options.preferredAudioLanguage
+        ))
+        options.openRecapOnStart = false
+        options.lastWatchedAt = nil
+        swapPlayback(options)
+    }
+
+    /// Where the viewer left the episode playing, for the panel's progress.
+    private func rememberProgress() {
+        guard var list = series?.episodes, let current = neighbours.current,
+              let index = list.firstIndex(where: { $0.catalogueID == current.catalogueID }),
+              playback.player != nil else { return }
+        list[index].progressSeconds = playback.positionSeconds
+        if playback.isAtEnd { list[index].completed = true }
+        series?.episodes = list
+    }
+
+    /// Whether the episode controls show: on an episode of a known series,
+    /// while the film plays here with nothing over it.
+    private var episodeControlsShown: Bool {
+        #if os(iOS)
+            let casting = cast?.isCasting ?? false
+        #else
+            let casting = false
+        #endif
+        return neighbours.current != nil && playerShown && !finished && playback.state == .playing
+            && !isInAdBreak && !casting && !pictureInPictureActive && recapScreen == nil
+            && playback.config.features.controls
+    }
+
+    // MARK: Panel
+
+    fileprivate func openEpisodesPanel() {
+        guard episodesPanel == nil, recapScreen == nil, let series, episodeControlsShown else { return }
+        let current = neighbours.current
+        let accent = Color(UIColor(css: playback.config.theme.accentColor) ?? UIColor(css: PlayerTheme().accentColor) ?? .systemPurple)
+        let panel = EpisodesPanelView(
+            episodes: series.episodes,
+            currentID: current?.catalogueID,
+            seriesTitle: series.seriesTitle,
+            labels: episodeLabels,
+            accent: accent,
+            onSelect: { [weak self] episode in self?.playEpisode(episode, source: .panel) },
+            onClose: { [weak self] in self?.closeEpisodesPanel() }
+        )
+        episodesPanel = EpisodesHostingController(panel: panel)
+        renderRecapOffer()
+        syncOverPlayer()
+    }
+
+    fileprivate func closeEpisodesPanel() {
+        guard episodesPanel != nil else { return }
+        episodesPanel = nil
+        syncOverPlayer()
+        renderRecapOffer()
+    }
+
+    @objc fileprivate func nextEpisodeTapped() {
+        if let next = neighbours.next { playEpisode(next, source: .next) }
+    }
+
+    @objc fileprivate func episodesTapped() {
+        openEpisodesPanel()
+    }
+
+    #if os(iOS)
+    /// The Next episode and Episodes buttons, beside the Recap and Cast
+    /// buttons under AVKit's top bar.
+    fileprivate func addEpisodeButtons(to controller: AVPlayerViewController) {
+        nextEpisodeButton.applyStyle()
+        nextEpisodeButton.removeTarget(nil, action: nil, for: .allEvents)
+        nextEpisodeButton.addTarget(self, action: #selector(nextEpisodeTapped), for: .primaryActionTriggered)
+        nextEpisodeButton.controlsOwner = controller
+        if nextEpisodeButton.interactions.isEmpty {
+            nextEpisodeButton.addInteraction(UIContextMenuInteraction(delegate: self))
+        }
+        nextEpisodeButton.pin(in: controller.view)
+        episodesButton.applyStyle()
+        episodesButton.removeTarget(nil, action: nil, for: .allEvents)
+        episodesButton.addTarget(self, action: #selector(episodesTapped), for: .primaryActionTriggered)
+        episodesButton.controlsOwner = controller
+        episodesButton.pin(in: controller.view)
+        episodeControlsKey = nil
+        renderRecapOffer()
+    }
+
+    /// Shows the buttons in the slots after the Cast and Recap buttons.
+    fileprivate func renderEpisodeButtons(after taken: Int) {
+        let shown = episodeControlsShown && overPlayer == nil
+        let next = shown ? neighbours.next : nil
+        let panel = shown && (series?.episodes.count ?? 0) > 1
+        episodesButton.slot = taken
+        episodesButton.isHidden = !panel
+        nextEpisodeButton.slot = taken + (panel ? 1 : 0)
+        nextEpisodeButton.isHidden = next == nil
+        let labels = episodeLabels
+        episodesButton.accessibilityLabel = labels.episodes
+        if let next {
+            nextEpisodeButton.accessibilityLabel = labels.nextEpisode
+            nextEpisodeButton.accessibilityValue = [next.badge, next.displayTitle(labels)].filter { !$0.isEmpty }.joined(separator: " ")
+        }
+    }
+    #endif
+
+    #if os(tvOS)
+    /// Apple TV: Next episode and Episodes in AVKit's transport bar, which
+    /// the Siri Remote reaches by swiping down; the next episode's number
+    /// and title under the item's name.
+    fileprivate func tvEpisodeItems() -> (items: [UIMenuElement], key: String) {
+        guard episodeControlsShown, episodesPanel == nil else { return ([], "-") }
+        let labels = episodeLabels
+        var items: [UIMenuElement] = []
+        var key: [String] = []
+        if let next = neighbours.next {
+            let action = UIAction(title: labels.nextEpisode, image: UIImage(systemName: "forward.end.fill")) { [weak self] _ in
+                self?.nextEpisodeTapped()
+            }
+            action.subtitle = [next.badge, next.displayTitle(labels)].filter { !$0.isEmpty }.joined(separator: " · ")
+            items.append(action)
+            key.append("next:\(next.catalogueID)")
+        }
+        if (series?.episodes.count ?? 0) > 1 {
+            items.append(UIAction(title: labels.episodes, image: UIImage(systemName: "rectangle.stack")) { [weak self] _ in
+                self?.openEpisodesPanel()
+            })
+            key.append("panel")
+        }
+        return (items, key.joined(separator: ","))
+    }
+    #endif
+}
+
+#if os(iOS)
+extension EYZFlowPlayerViewController: UIContextMenuInteractionDelegate {
+    /// Pressing and holding Next episode shows the next episode's card.
+    public func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction,
+        configurationForMenuAtLocation location: CGPoint
+    ) -> UIContextMenuConfiguration? {
+        guard let next = neighbours.next else { return nil }
+        let labels = episodeLabels
+        return UIContextMenuConfiguration(identifier: nil) {
+            let card = UIHostingController(rootView: NextEpisodeCard(episode: next, labels: labels))
+            card.view.backgroundColor = .clear
+            card.preferredContentSize = card.sizeThatFits(in: CGSize(width: 300, height: 1000))
+            return card
+        } actionProvider: { [weak self] _ in
+            UIMenu(children: [
+                UIAction(title: labels.nextEpisode, image: UIImage(systemName: "play.fill")) { _ in
+                    self?.playEpisode(next, source: .next)
+                },
+            ])
+        }
+    }
+
+    public func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction,
+        willPerformPreviewActionForMenuWith configuration: UIContextMenuConfiguration,
+        animator: any UIContextMenuInteractionCommitAnimating
+    ) {
+        animator.addCompletion { [weak self] in self?.nextEpisodeTapped() }
+    }
+}
+#endif
 
 // MARK: - Ads
 
@@ -1097,6 +1435,7 @@ extension EYZFlowPlayerViewController: AdContainerHost {
 
     func adStateChanged(inBreak: Bool, adPlaying: Bool) {
         inAdBreak = inBreak
+        if inBreak { episodesPanel = nil }
         // AVKit's controls (seek, tracks, Picture in Picture, AirPlay) and the
         // Cast button are off during a break.
         playerController?.showsPlaybackControls = !inBreak

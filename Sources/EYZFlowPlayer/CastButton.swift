@@ -234,3 +234,21 @@ final class RecapIconButton: ControlsOverlayButton {
     }
 }
 #endif
+
+#if os(iOS)
+/// The Next episode button (EYF-557), as in the web player's control bar.
+@MainActor
+final class NextEpisodeButton: ControlsOverlayButton {
+    func applyStyle() {
+        applyStyle(image: UIImage(systemName: "forward.end.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)))
+    }
+}
+
+/// The Episodes button: opens the Episodes panel.
+@MainActor
+final class EpisodesIconButton: ControlsOverlayButton {
+    func applyStyle() {
+        applyStyle(image: UIImage(systemName: "rectangle.stack", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)))
+    }
+}
+#endif

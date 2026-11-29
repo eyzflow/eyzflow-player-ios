@@ -131,6 +131,20 @@ public struct EYZFlowPlayerOptions: Sendable {
     /// The viewer closed the recap; the film plays on.
     public var onRecapClose: (@MainActor @Sendable () -> Void)?
 
+    /// The series' episodes, for the Next episode button, the Episodes panel
+    /// and the end screen's "Up next" (EYF-557). `.automatic` (the default)
+    /// finds them from the episode's catalogue id (`sourceType`) on
+    /// `storefrontID` (or `drmParameters["storefront_id"]`); `.list` takes
+    /// the app's own; `.off` shows no episode controls.
+    public var episodes: EYZFlowEpisodeSource
+    /// The viewer picked another episode (Next episode, the Episodes panel,
+    /// "Up next"). Unless the app calls `preventDefault()`, the player plays
+    /// it in place, from the viewer's saved position, as if the app had
+    /// passed its stream, catalogue id and offer: watch progress and
+    /// royalties go to it. With `preventDefault()` the switch is the app's
+    /// (e.g. an episode the viewer still has to buy).
+    public var onEpisodeChange: (@MainActor @Sendable (EpisodeChange) -> Void)?
+
     public init(
         streamID: String,
         title: String,
@@ -168,7 +182,9 @@ public struct EYZFlowPlayerOptions: Sendable {
         lastWatchedAt: Date? = nil,
         openRecapOnStart: Bool = false,
         onRecapOpen: (@MainActor @Sendable (RecapOpening) -> Void)? = nil,
-        onRecapClose: (@MainActor @Sendable () -> Void)? = nil
+        onRecapClose: (@MainActor @Sendable () -> Void)? = nil,
+        episodes: EYZFlowEpisodeSource = .automatic,
+        onEpisodeChange: (@MainActor @Sendable (EpisodeChange) -> Void)? = nil
     ) {
         self.streamID = streamID
         self.title = title
@@ -207,6 +223,8 @@ public struct EYZFlowPlayerOptions: Sendable {
         self.openRecapOnStart = openRecapOnStart
         self.onRecapOpen = onRecapOpen
         self.onRecapClose = onRecapClose
+        self.episodes = episodes
+        self.onEpisodeChange = onEpisodeChange
     }
 
     /// The source the player plays, before the access header is known.
@@ -238,6 +256,58 @@ public struct EYZFlowPlayerOptions: Sendable {
 
     /// Whether this plays with DRM.
     public var isProtected: Bool { sourceType?.isProtected ?? false }
+
+    /// The storefront the episodes are read from: `storefrontID`, else the
+    /// DRM parameters' `storefront_id` (an app that opens no playback
+    /// session), as the web player reads it.
+    var episodesStorefrontID: String? {
+        if let storefrontID, !storefrontID.isEmpty { return storefrontID }
+        if let id = drmParameters["storefront_id"]?.stringValue, !id.isEmpty { return id }
+        return nil
+    }
+
+    /// The language the episodes' texts are read in: the app's subtitle
+    /// language, then its audio language (nil: the API's default).
+    var episodesLanguage: String? { preferredSubtitleLanguage ?? preferredAudioLanguage }
+}
+
+/// Where the player finds the series' episodes.
+public enum EYZFlowEpisodeSource: Sendable, Hashable {
+    /// From the content API, for an episode with a catalogue id and a
+    /// storefront. A film finds none and shows nothing.
+    case automatic
+    /// The app's own list (any order; the player sorts it).
+    case list([EYZFlowEpisode])
+    /// No episode controls.
+    case off
+}
+
+/// The viewer picked another episode: `onEpisodeChange` hears it first.
+@MainActor
+public final class EpisodeChange {
+    /// Where the pick came from.
+    public enum Source: String, Sendable {
+        /// The Next episode button.
+        case next
+        /// The Episodes panel.
+        case panel
+        /// The end screen's "Up next", by the viewer or its countdown.
+        case upNext
+    }
+
+    public let episode: EYZFlowEpisode
+    public let source: Source
+    public private(set) var isPrevented = false
+
+    init(episode: EYZFlowEpisode, source: Source) {
+        self.episode = episode
+        self.source = source
+    }
+
+    /// The player does not switch: the app handles it.
+    public func preventDefault() {
+        isPrevented = true
+    }
 }
 
 /// Where the player finds the stream's recap.
