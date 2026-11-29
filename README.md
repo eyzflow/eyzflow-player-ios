@@ -31,7 +31,7 @@ the module `GoogleInteractiveMediaAds`.
 ## Install
 
 ```swift
-.package(url: "https://github.com/eyzflow/eyzflow-player-ios", from: "0.9.0"),
+.package(url: "https://github.com/eyzflow/eyzflow-player-ios", from: "0.10.0"),
 // …
 .product(name: "EYZFlowPlayer", package: "EYZFlowPlayer"),
 ```
@@ -305,13 +305,26 @@ iPhone, iPad and Apple TV.
   closing or backgrounding the app saves the viewer's own position. Closing
   the recap puts the film back there with its volume. The moments play in
   `preferredAudioLanguage` when the stream has it, and the viewer's own
-  audio comes back when the recap closes. Season recaps, slides
-  without their own `#t`, streams with ads and Reduce Motion keep the
-  stills. The next moment is not preloaded: AVPlayer buffers only around
+  audio comes back when the recap closes. Slides without their own `#t`,
+  streams with ads and Reduce Motion keep the stills. The next moment is not preloaded: AVPlayer buffers only around
   its own playhead and HLS segments go through no cache an app can warm, so
   it would take a second player (a second FairPlay licence and a second
   stream against the viewer's limits). Each moment seeks to the nearest
   keyframe instead, with a short forward buffer.
+- **Season recap with video** (EYF-542): a season recap's slide that names
+  its episode (`#t=252.5&s=<stream id>`, written by the backend since
+  EYF-542) plays that episode's moment on a second, muted `AVPlayer` of its
+  own, while the film stays paused in AVKit's player. That player loads the
+  episode's stream at most 720p, never AirPlays, and asks for its FairPlay
+  licence at that stream's licence URL with the film's `access-token` (the
+  viewer's `drmAuthorization` and the player's parameters). It opens no
+  playback session and sends no events, beats, watch progress or royalty
+  seconds. A slide whose episode does not play (no licence for this viewer,
+  an error, no frame within 5 seconds) keeps its still and the recap goes
+  on. Season recaps written before EYF-542 name no episode and keep their
+  stills. **Apple TV keeps the stills for season recaps:** a second
+  FairPlay player beside the paused film could not be tried on an Apple TV,
+  so it is not relied on there. The Simulator keeps them too (no FairPlay).
 - **Sound** (`recapSound`, or `features.recapSound`; default off): with
   recap video, the film's sound plays at 30% under the moments, fading in
   and out over 0.6 s. A speaker button in the recap header toggles it; the
@@ -334,6 +347,52 @@ iPhone, iPad and Apple TV.
   page is worth showing, by the same rules; `RecapLoader().load(…)` returns
   the recap itself. `openRecapOnStart: true` then opens it as soon as the
   film plays, once, and only in its first seconds.
+
+### Episodes
+
+On an episode, the viewer can move through the series, as in the web player
+(0.14.0, EYF-557):
+
+- **Next episode:** a round button beside the Recap and Cast buttons under
+  AVKit's top bar (it shows and hides with AVKit's controls); VoiceOver
+  reads the next episode ("S1 E4 Episode 4"). The web player's hover card
+  has no touch equivalent here: the Episodes panel shows the same.
+- **Episodes:** a button that opens a panel over the right of the player
+  while the film plays on: the seasons as tabs, each episode with its
+  picture, number, length, the viewer's progress and its story, the one
+  playing marked "Now playing". The close button, a tap beside it or the
+  escape gesture closes it.
+- **Apple TV:** Next episode (with the next episode's number and title
+  under it) and Episodes are items in AVKit's transport bar. In the
+  Episodes panel the focus starts on the episode playing; up and down move
+  through the episodes, up from the first reaches the season tabs, Select
+  plays and Menu closes.
+- **Up next:** at the closing credits, the end screen offers the next
+  episode with its countdown when the app passes no `endScreen.nextUp` (the
+  app's films stay in the row). The last episode has none.
+- **Where the episodes come from:** with the episode's catalogue id
+  (`sourceType: .film(catalogueID:)`) and `storefrontID` (or
+  `drmParameters["storefront_id"]`), the player reads the episode's series
+  from the content API (`catalogues/{id}`), then all its episodes
+  (`catalogues/{series}/hierarchy?content_type=3`, 100 a page): each one's
+  full film, picture, text in `preferredSubtitleLanguage` /
+  `preferredAudioLanguage`, length, its season recaps, and with the
+  viewer's `drmAuthorization` their watch progress (a token the storefront
+  does not know is dropped and the list read without it). Titles such as
+  "Ballroom, danser pour exister - S01E03" lose the series title and the
+  code: the player shows "S1 E3" and "Episode 3". Or pass your own:
+  `episodes: .list([EYZFlowEpisode(catalogueID:streamID:offerID:season:episode:title:…)])`;
+  `episodes: .off` turns it all off. A film shows nothing.
+  **An app with its own next-episode controls gets the player's as well
+  from this version on, unless it passes `episodes: .off`.**
+- **Switching:** the picked episode plays in place, from the viewer's saved
+  position (from the start when finished or nearly), as if the app had
+  passed its stream, catalogue id and offer: watch progress and royalties
+  go to it, and its own recap and season recap ("Previously") are offered.
+  `onEpisodeChange` hears it first with `change.episode` and `change.source`
+  (`.next`, `.panel`, `.upNext`); call `change.preventDefault()` to handle
+  it yourself (e.g. an episode the viewer still has to buy).
+- Text in en, de, fr or nl.
 
 ### End screen
 
@@ -494,7 +553,10 @@ a log of every playback event, and an Ad tag URL field that turns ads on
 The Recap section turns on recap with video and its sound, and sets how long
 ago the viewer last watched and a season recap URL (`EYZFLOW_RECAP_VIDEO=1`,
 `EYZFLOW_RECAP_SOUND=1`, `EYZFLOW_LAST_WATCHED_DAYS`); the log shows the
-recap opening and closing.
+recap opening and closing. With a storefront and an episode's catalogue id
+the player finds the series' episodes (`EYZFLOW_CATALOGUE_ID`,
+`EYZFLOW_STOREFRONT_ID`, `EYZFLOW_AUTHORIZATION`); the log shows each
+episode change.
 For a device, put your Apple team in
 `Example/Config/Team.xcconfig` (git-ignored): `DEVELOPMENT_TEAM = <team id>`.
 

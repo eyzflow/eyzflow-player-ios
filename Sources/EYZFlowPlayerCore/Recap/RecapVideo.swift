@@ -31,6 +31,17 @@ public struct RecapVideoMoment: Sendable, Hashable {
         guard until - slide.at >= minSeconds else { return nil }
         return RecapVideoMoment(from: slide.at, until: until)
     }
+
+    /// The part of an earlier episode a season recap's slide plays (EYF-542):
+    /// its moment in that episode, for as long as the slide shows and a
+    /// second more. The viewer's position does not limit it (another
+    /// episode, already watched). Nil keeps the still: no episode named, or
+    /// no moment of its own.
+    public static func episode(_ slide: RecapSlide, slideSeconds: Double) -> (moment: RecapVideoMoment, stream: String)? {
+        guard let stream = slide.stream, !stream.isEmpty,
+              let moment = self.for(slide, slideSeconds: slideSeconds, viewerPosition: .infinity) else { return nil }
+        return (moment, stream)
+    }
 }
 
 public enum RecapVideo {
@@ -47,12 +58,33 @@ public enum RecapVideo {
     /// key as the web and Flutter players.
     public static let soundDefaultsKey = "eyzflow-recap-sound"
 
-    /// Whether this recap may play moments of the film: asked for, about this
-    /// film (a season recap's moments are other episodes'), not with ads (the
-    /// ad scheduler watches the playhead), and not with Reduce Motion.
-    public static func plays(asked: Bool, season: Bool, ads: Bool, reduceMotion: Bool) -> Bool {
-        asked && !season && !ads && !reduceMotion
+    /// Whether this recap may play moments of the film: asked for, not with
+    /// ads (the ad scheduler watches the playhead), and not with Reduce
+    /// Motion. A season recap plays only when its slides name the episodes
+    /// their moments are in (`episodeMoments`, EYF-542) and the device can
+    /// play them on a second player (`secondPlayer`); otherwise it keeps its
+    /// stills.
+    public static func plays(
+        asked: Bool,
+        season: Bool,
+        episodeMoments: Bool = false,
+        secondPlayer: Bool = true,
+        ads: Bool,
+        reduceMotion: Bool
+    ) -> Bool {
+        if season, !(episodeMoments && secondPlayer) { return false }
+        return asked && !ads && !reduceMotion
     }
+
+    /// Whether a season recap's slides name the episodes their moments are in
+    /// (`&s=` with `#t`), so they can be played.
+    public static func hasEpisodeMoments(_ slides: [RecapSlide]) -> Bool {
+        slides.contains { $0.ownMoment && $0.stream?.isEmpty == false }
+    }
+
+    /// A moment of another episode that shows no frame within this long
+    /// keeps its still (no rights to that episode, a slow network).
+    public static let episodeStartTimeout: Double = 5
 
     /// The volume a moment plays at, `time` seconds into it (`from` to
     /// `until`), with sound on: rising over the first `fadeSeconds` after it

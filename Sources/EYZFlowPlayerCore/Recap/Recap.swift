@@ -75,6 +75,10 @@ public struct RecapSlide: Sendable, Hashable {
     /// How much the slide matters, 1–3 (3 = a turning point); nil when the
     /// file gives none (older files).
     public var priority: Int?
+    /// The stream `at` is a moment of, when it is another one (`&s=`): a
+    /// season recap's slide names its episode (EYF-542). Nil for the recap's
+    /// own stream, and for a slide without its own `#t`.
+    public var stream: String?
     public var title: String
     public var body: String
 
@@ -86,6 +90,7 @@ public struct RecapSlide: Sendable, Hashable {
         at: Double,
         ownMoment: Bool,
         priority: Int? = nil,
+        stream: String? = nil,
         title: String,
         body: String
     ) {
@@ -96,6 +101,7 @@ public struct RecapSlide: Sendable, Hashable {
         self.at = at
         self.ownMoment = ownMoment
         self.priority = priority
+        self.stream = stream
         self.title = title
         self.body = body
     }
@@ -182,18 +188,23 @@ public enum RecapVTT {
         return hours * 3600 + numbers[numbers.count - 2] * 60 + numbers[numbers.count - 1] + fraction
     }
 
-    /// The image path, its `#t` film time and its `&p` priority (each nil
-    /// without one). `#t=754` and `#t=754,760` both give 754; `p` counts only
-    /// as 1, 2 or 3.
-    public static func splitImageRef(_ ref: String) -> (image: String, at: Double?, priority: Int?) {
-        guard let hash = ref.firstIndex(of: "#") else { return (ref, nil, nil) }
+    /// The image path, its `#t` film time, its `&p` priority and its `&s`
+    /// stream (each nil without one). `#t=754` and `#t=754,760` both give
+    /// 754; `p` counts only as 1, 2 or 3; `s` only as a stream id (a UUID,
+    /// lower-cased).
+    public static func splitImageRef(_ ref: String) -> (image: String, at: Double?, priority: Int?, stream: String?) {
+        guard let hash = ref.firstIndex(of: "#") else { return (ref, nil, nil, nil) }
         let image = String(ref[..<hash])
         let fragment = ref[ref.index(after: hash)...]
         var at: Double?
         var priority: Int?
+        var stream: String?
         var sawTime = false
         for pair in fragment.split(separator: "&", omittingEmptySubsequences: true) {
-            if pair.hasPrefix("p="), priority == nil {
+            if pair.hasPrefix("s="), stream == nil {
+                let value = String(pair.dropFirst(2))
+                if UUID(uuidString: value) != nil, value.count == 36 { stream = value.lowercased() }
+            } else if pair.hasPrefix("p="), priority == nil {
                 let value = pair.dropFirst(2)
                 if value.count == 1, let p = Int(value), (1...3).contains(p) { priority = p }
             } else if pair.hasPrefix("t="), !sawTime {
@@ -206,7 +217,7 @@ public enum RecapVTT {
                 if let seconds, seconds.isFinite, seconds >= 0 { at = seconds }
             }
         }
-        return (image, at, priority)
+        return (image, at, priority, stream)
     }
 
     /// Reads a recap VTT. Lenient about what WebVTT allows (BOM, CRLF, cue
@@ -273,6 +284,8 @@ public enum RecapVTT {
                 at: ref.at ?? lastAt,
                 ownMoment: ref.at != nil,
                 priority: ref.priority,
+                // A slide without its own moment has no episode of its own.
+                stream: ref.at != nil ? ref.stream : nil,
                 title: payload.count > 1 ? payload[1] : "",
                 body: payload.dropFirst(2).filter { !$0.isEmpty }.joined(separator: "\n")
             )

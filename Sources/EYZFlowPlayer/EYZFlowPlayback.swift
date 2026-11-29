@@ -57,7 +57,9 @@ public final class EYZFlowPlayback {
     private var resumeLanded = true
     private var resumeSeconds: Double?
     private var resumingFromCast = false
-    private var accessHeader: String?
+    /// The DRM `access-token` for this playback, once the session is open.
+    /// A season recap's second player sends it for the episodes it plays.
+    private(set) var accessHeader: String?
 
     /// The stream's intro, recap and credits signals, and which one playback
     /// is in.
@@ -76,7 +78,17 @@ public final class EYZFlowPlayback {
     /// shows the skip button itself.
     public var onSignalChange: (@MainActor (StreamSignal?) -> Void)?
 
-    /// The end screen as this playback shows it: `options.endScreen` over the
+    /// The end screen's content: `options.endScreen`, or the player's own
+    /// "Up next" for the next episode once the series is known.
+    public private(set) var endScreen: EYZFlowEndScreen?
+
+    /// Replaces the end screen's content (the next episode as "Up next").
+    func setEndScreen(_ value: EYZFlowEndScreen?) {
+        endScreen = value
+        resolveEndScreen()
+    }
+
+    /// The end screen as this playback shows it: `endScreen` over the
     /// config, once `start()` read it.
     public private(set) var endScreenSettings = EndScreenSettings.resolve(config: .defaults, hasContent: false)
 
@@ -160,6 +172,7 @@ public final class EYZFlowPlayback {
 
     public init(options: EYZFlowPlayerOptions) {
         self.options = options
+        endScreen = options.endScreen
         coordinator = PlaybackCoordinator(
             config: PlaybackCoordinatorConfig(
                 streamID: options.streamID,
@@ -272,7 +285,6 @@ public final class EYZFlowPlayback {
     }
 
     private func resolveEndScreen() {
-        let endScreen = options.endScreen
         endScreenSettings = EndScreenSettings.resolve(
             config: config,
             hasContent: endScreen?.hasContent ?? false,

@@ -1,0 +1,235 @@
+{
+ "items": [
+  {
+   "id": "22e65f43-a22c-42ce-a089-3625bed73010",
+   "title": "Ballroom, danser pour exister - S01E01",
+   "season_number": 1,
+   "episode_number": 1,
+   "runtime": 28,
+   "localizations": [
+    {
+     "language_code": "en",
+     "title": "",
+     "overview": "",
+     "pitch": "Family and Business - A storm is brewing in the legendary House of Revlon. Edilson, a newcomer, risks being expelled. Meanwhile, the iconic Giselle, a pillar of the House, sees a challenge to her leadership. She faces a dilemma: leave or stay?"
+    }
+   ],
+   "artworks": [
+    {
+     "thumb_url": "https://static.eyzflow.com/c/22e65f43-a22c-42ce-a089-3625bed73010/img_cover-t.webp",
+     "url": null,
+     "type": null
+    }
+   ],
+   "offers": [
+    {
+     "id": "c4d7b751-3db6-4a28-9e01-d26fa2011b82",
+     "availability": "available",
+     "full_film": {
+      "id": "7d28c865-fe2a-4585-bd02-594738042eb8",
+      "season_recaps": []
+     }
+    }
+   ],
+   "watch_progress": null,
+   "content_type": 3
+  },
+  {
+   "id": "9a6d62da-6045-4e7c-a822-b880a40b89cd",
+   "title": "Ballroom, danser pour exister - S01E02",
+   "season_number": 1,
+   "episode_number": 2,
+   "runtime": 26,
+   "localizations": [
+    {
+     "language_code": "en",
+     "title": "",
+     "overview": "",
+     "pitch": "Smoke and Mirrors - Deeply disappointed, Giselle steps back to focus on personal goals. Vinii supports her but must find a leader. The natural heir is Kobe, and the Galaxy Ball is the best opportunity to test his skills… Meanwhile, Edilson has a epiphany."
+    }
+   ],
+   "artworks": [
+    {
+     "thumb_url": "https://static.eyzflow.com/c/9a6d62da-6045-4e7c-a822-b880a40b89cd/img_cover-t.webp",
+     "url": null,
+     "type": null
+    }
+   ],
+   "offers": [
+    {
+     "id": "6365605e-4d7f-4876-b47a-82efe2bacb55",
+     "availability": "available",
+     "full_film": {
+      "id": "3eb5d577-9cbc-45be-8dc3-f5029719bcc2",
+      "season_recaps": [
+       {
+        "language": "de",
+        "title": "Ballroom, danser pour exister",
+        "url": "https://stream.eyzflow.com/3eb5d577-9cbc-45be-8dc3-f5029719bcc2/recaps/previously/recap.de.1a3051e90250.vtt",
+        "slides": 8,
+        "duration": 80
+       },
+       {
+        "language": "en",
+        "title": "Ballroom, danser pour exister",
+        "url": "https://stream.eyzflow.com/3eb5d577-9cbc-45be-8dc3-f5029719bcc2/recaps/previously/recap.en.5539532d5398.vtt",
+        "slides": 8,
+        "duration": 79.5
+       }
+      ]
+     }
+    }
+   ],
+   "watch_progress": null,
+   "content_type": 3
+  },
+  {
+   "id": "1924030b-96b4-422c-ae53-1b6c6eba5280",
+   "title": "Ballroom, danser pour exister - S01E03",
+   "season_number": 1,
+   "episode_number": 3,
+   "runtime": 28,
+   "localizations": [
+    {
+     "language_code": "en",
+     "title": "",
+     "overview": "",
+     "pitch": "Go with a Mustache - Edilson, surrounded by the Revlons, joyfully explores his identity. In the House, Giselle’s absence is felt. Vinii and Keiona open up about kids’ struggles. The Marseille Ball offers everyone a welcome escape… and a surprise guest."
+    }
+   ],
+   "artworks": [
+    {
+     "thumb_url": "https://static.eyzflow.com/c/1924030b-96b4-422c-ae53-1b6c6eba5280/img_cover-t.webp",
+     "url": null,
+     "type": null
+    }
+   ],
+   "offers": [
+    {
+     "id": "d65a02d9-c1f6-482d-b211-cc48f3345597",
+     "availability": "available",
+     "full_film": {
+      "id": "d1855b28-8ccb-4f90-8a26-cce135fc0d96",
+      "season_recaps": [
+       {
+        "language": "de",
+        "title": "Ballroom, danser pour exister",
+        "url": "https://stream.eyzflow.com/d1855b28-8ccb-4f90-8a26-cce135fc0d96/recaps/previously/recap.de.b4b82687640a.vtt",
+        "slides": 12,
+        "duration": 118.5
+       },
+       {
+        "language": "en",
+        "title": "Ballroom, danser pour exister",
+        "url": "https://stream.eyzflow.com/d1855b28-8ccb-4f90-8a26-cce135fc0d96/recaps/previously/recap.en.501445262dfd.vtt",
+        "slides": 12,
+        "duration": 119.5
+       }
+      ]
+     }
+    }
+   ],
+   "watch_progress": null,
+   "content_type": 3
+  },
+  {
+   "id": "adbd92b0-0739-4db4-b4f1-57f7d8c86e97",
+   "title": "Ballroom, danser pour exister - S01E04",
+   "season_number": 1,
+   "episode_number": 4,
+   "runtime": 26,
+   "localizations": [
+    {
+     "language_code": "en",
+     "title": "",
+     "overview": "",
+     "pitch": "With the Muggles - A Ball at the Olympic Games! Joy and pressure: Revlons are about to make history. How will Vinii's parent react to his queer extravagance? Edilson is confronted with harsh reality but is deeply moved when the Revlons support him."
+    }
+   ],
+   "artworks": [
+    {
+     "thumb_url": "https://static.eyzflow.com/c/adbd92b0-0739-4db4-b4f1-57f7d8c86e97/img_cover-t.webp",
+     "url": null,
+     "type": null
+    }
+   ],
+   "offers": [
+    {
+     "id": "ea3011a8-41bc-45fb-955c-e1dbd382b39a",
+     "availability": "available",
+     "full_film": {
+      "id": "f7670834-b118-454c-9ee4-66c7fc1f4ce2",
+      "season_recaps": [
+       {
+        "language": "de",
+        "title": "Ballroom, danser pour exister",
+        "url": "https://stream.eyzflow.com/f7670834-b118-454c-9ee4-66c7fc1f4ce2/recaps/previously/recap.de.6c17f913a055.vtt",
+        "slides": 12,
+        "duration": 119
+       },
+       {
+        "language": "en",
+        "title": "Ballroom, danser pour exister",
+        "url": "https://stream.eyzflow.com/f7670834-b118-454c-9ee4-66c7fc1f4ce2/recaps/previously/recap.en.bf91d31da95d.vtt",
+        "slides": 12,
+        "duration": 120
+       }
+      ]
+     }
+    }
+   ],
+   "watch_progress": null,
+   "content_type": 3
+  },
+  {
+   "id": "4f76792c-21e4-413b-9b49-ed665f6e7d60",
+   "title": "Ballroom, danser pour exister - S01E05",
+   "season_number": 1,
+   "episode_number": 5,
+   "runtime": 27,
+   "localizations": [
+    {
+     "language_code": "en",
+     "title": "",
+     "overview": "",
+     "pitch": "The American founder of Revlon, Father Tony, pays a visit to the House for the Halloween Ball. Who will shine brightest? While the kids give it their all, Giselle resumes her role as Mother and receives appreciation... Edilson finds his role in the House."
+    }
+   ],
+   "artworks": [
+    {
+     "thumb_url": "https://static.eyzflow.com/c/4f76792c-21e4-413b-9b49-ed665f6e7d60/img_cover-t.webp",
+     "url": null,
+     "type": null
+    }
+   ],
+   "offers": [
+    {
+     "id": "a0d1240e-f366-4209-93d4-5bd6233d0118",
+     "availability": "available",
+     "full_film": {
+      "id": "cecc3cb5-442f-4097-8cb0-8b52c0fa1c96",
+      "season_recaps": [
+       {
+        "language": "de",
+        "title": "Ballroom, danser pour exister",
+        "url": "https://stream.eyzflow.com/cecc3cb5-442f-4097-8cb0-8b52c0fa1c96/recaps/previously/recap.de.1f73a5d828c6.vtt",
+        "slides": 12,
+        "duration": 120
+       },
+       {
+        "language": "en",
+        "title": "Ballroom, danser pour exister",
+        "url": "https://stream.eyzflow.com/cecc3cb5-442f-4097-8cb0-8b52c0fa1c96/recaps/previously/recap.en.51cc199bda8d.vtt",
+        "slides": 12,
+        "duration": 120
+       }
+      ]
+     }
+    }
+   ],
+   "watch_progress": null,
+   "content_type": 3
+  }
+ ],
+ "total": 5
+}

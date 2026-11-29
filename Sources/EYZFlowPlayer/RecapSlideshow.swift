@@ -16,7 +16,7 @@ final class RecapSlideshowModel: ObservableObject {
     let labels: RecapLabels
     let accent: Color
     /// The film's moments on the front photo; nil shows stills.
-    let video: RecapVideoDriver?
+    let video: RecapVideoSurface?
     let reduceMotion: Bool
 
     @Published private(set) var state = RecapSlideState()
@@ -34,7 +34,7 @@ final class RecapSlideshowModel: ObservableObject {
     /// Where an earlier photo's drift stopped when the next one landed.
     private(set) var frozenDrift: [Int: Double] = [:]
 
-    init(recap: Recap, slides: [RecapSlide], theme: PlayerTheme, video: RecapVideoDriver?, reduceMotion: Bool) {
+    init(recap: Recap, slides: [RecapSlide], theme: PlayerTheme, video: RecapVideoSurface?, reduceMotion: Bool) {
         self.recap = recap
         self.slides = slides
         // In the recap's own language, so a German recap never says "Next".
@@ -56,7 +56,7 @@ final class RecapSlideshowModel: ObservableObject {
     /// The current photo's drift, 0 to 1, over its slide's length and a
     /// second more, after the landing.
     func drift(at now: Date = Date()) -> Double {
-        let t = elapsed(at: now) - RecapVideoDriver.landSeconds
+        let t = elapsed(at: now) - RecapVideoSurface.landSeconds
         return RecapMotion.easeInOut(max(0, min(1, t / (slide.seconds + 1))))
     }
 
@@ -682,7 +682,7 @@ private struct RecapPhotoCard: View {
         let drift: Double
         if place == .front {
             let t = model.elapsed(at: date)
-            landing = RecapMotion.land(t / RecapVideoDriver.landSeconds)
+            landing = RecapMotion.land(t / RecapVideoSurface.landSeconds)
             drift = model.drift(at: date)
         } else {
             landing = 1
@@ -695,7 +695,7 @@ private struct RecapPhotoCard: View {
         let y = -0.16 + (-0.01 + 0.16) * landing + 0.025 * drift
         let rotation = (11 + (2 - 11) * landing) * side - 2.5 * drift
         let scale = 1.12 + (1 - 1.12) * landing
-        let opacity = place == .front ? min(1, model.elapsed(at: date) / (RecapVideoDriver.landSeconds * 0.2)) : 1
+        let opacity = place == .front ? min(1, model.elapsed(at: date) / (RecapVideoSurface.landSeconds * 0.2)) : 1
         return (x, y, rotation, scale, opacity)
     }
 }
@@ -707,7 +707,7 @@ final class RecapVideoDriverObserver: ObservableObject {
     @Published private(set) var sound = false
     private var subscriptions: [Any] = []
 
-    init(_ driver: RecapVideoDriver?) {
+    init(_ driver: RecapVideoSurface?) {
         guard let driver else { return }
         showing = driver.showing
         sound = driver.sound
