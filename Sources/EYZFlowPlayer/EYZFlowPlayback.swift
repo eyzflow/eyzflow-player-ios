@@ -764,7 +764,7 @@ public final class EYZFlowPlayback {
 
     private func playbackFailed(_ message: String, error: (any Error)? = nil) {
         guard state == .playing || state == .loading else { return }
-        reportPlayerError("playback failed", error ?? EYZFlowPlaybackFailure(message: message))
+        onEYZFlowPlayerError?("playback failed", error ?? EYZFlowPlaybackFailure(message: message))
         tracker.failed(message: message)
         // The coordinator fails the playback itself (with the viewer's text)
         // when the message names a limit or key code; otherwise show it.
