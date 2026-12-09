@@ -543,8 +543,10 @@ public final class EYZFlowPlayback {
                 MainActor.assumeIsolated { self?.reachedEnd() }
             },
             center.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main) { [weak self] note in
-                let message = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription
-                MainActor.assumeIsolated { self?.playbackFailed(message ?? "Playback failed") }
+                let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+                MainActor.assumeIsolated {
+                    self?.playbackFailed(error?.localizedDescription ?? "Playback failed", error: error)
+                }
             },
             center.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: item, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.timeJumped() }
@@ -602,7 +604,7 @@ public final class EYZFlowPlayback {
             let message = keyLoader?.lastErrorMessage
                 ?? item.error?.localizedDescription
                 ?? "Playback failed"
-            playbackFailed(message)
+            playbackFailed(message, error: keyLoader?.lastErrorMessage == nil ? item.error : nil)
         default:
             break
         }
@@ -760,8 +762,9 @@ public final class EYZFlowPlayback {
         #endif
     }
 
-    private func playbackFailed(_ message: String) {
+    private func playbackFailed(_ message: String, error: (any Error)? = nil) {
         guard state == .playing || state == .loading else { return }
+        onEYZFlowPlayerError?("playback failed", error ?? EYZFlowPlaybackFailure(message: message))
         tracker.failed(message: message)
         // The coordinator fails the playback itself (with the viewer's text)
         // when the message names a limit or key code; otherwise show it.
