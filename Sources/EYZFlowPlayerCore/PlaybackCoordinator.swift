@@ -224,6 +224,7 @@ public final class PlaybackCoordinator {
                 // The check could not be made: play on without a token, as the
                 // web player does. The DRM gate decides.
                 log("[eyzflow-player] licence check failed: \(error)")
+                reportPlayerError("licence check failed", error)
             }
             if disposed {
                 await endAll()
@@ -278,6 +279,7 @@ public final class PlaybackCoordinator {
                     // Not a limit: carry on, the licence request enforces
                     // limits; ads follow the player config.
                     log("[eyzflow-player] playback session failed: \(error)")
+                    reportPlayerError("playback session failed", error)
                 }
             }
             if config.isProtected {
@@ -467,6 +469,7 @@ public final class PlaybackCoordinator {
             return try await deviceIDStore.read()
         } catch {
             log("[eyzflow-player] device id unavailable: \(error)")
+            reportPlayerError("device id unavailable", error)
             return await MemoryDeviceIDStore().read()
         }
     }

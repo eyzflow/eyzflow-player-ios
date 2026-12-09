@@ -150,6 +150,25 @@ analytics. An app that sends these events itself should stop once it passes
   permission (App Tracking Transparency), ask before playback so IMA can use
   the advertising identifier; otherwise IMA requests ads without it.
 
+### Errors
+
+The player handles some errors on its own: it plays on without a licence
+token when the key check can't be made, and it shows its failure screen when
+AVFoundation or FairPlay fails. To send those errors to your crash reporter,
+set `onEYZFlowPlayerError` once at launch:
+
+```swift
+onEYZFlowPlayerError = { what, error in
+    // what: e.g. "licence check failed", "playback failed"
+    SentrySDK.capture(error: error)
+}
+```
+
+`error` is the raw error. It can hold stream or licence URLs with tokens in
+their queries, so redact it before it leaves the device. A failure that
+AVFoundation only gives as text arrives as `EYZFlowPlaybackFailure`. The
+handler runs on the main actor.
+
 ### Ads
 
 The player plays ads on iPhone, iPad and Apple TV when its config has **Ads** on and an
