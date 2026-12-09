@@ -11,6 +11,7 @@ public typealias EYZFlowPlayerErrorHandler = @MainActor (_ what: String, _ error
 /// A native playback failure that AVFoundation gave only as text.
 public struct EYZFlowPlaybackFailure: Error, CustomStringConvertible {
     public let message: String
+    public init(message: String) { self.message = message }
     public var description: String { message }
 }
 
