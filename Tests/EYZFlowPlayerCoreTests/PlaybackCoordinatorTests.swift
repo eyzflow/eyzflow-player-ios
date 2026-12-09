@@ -166,12 +166,16 @@ struct PlaybackCoordinatorTests {
         await h.coordinator.close()
     }
 
-    @Test("an unreachable key check plays on without token or beats")
+    @Test("an unreachable key check plays on without token or beats, and reaches the error hook")
     func unreachableKeyCheck() async throws {
+        var reported: [String] = []
+        onEYZFlowPlayerError = { what, _ in reported.append(what) }
+        defer { onEYZFlowPlayerError = nil }
         let backend = FakeBackend()
         backend.license.value = { _ in FakeResponse(502) }
         let h = Harness(backend)
         await h.coordinator.start()
+        #expect(reported.contains("licence check failed"))
 
         let parameters = try #require(h.accessHeader?["parameters"]?.objectValue)
         #expect(parameters["player_token"] == nil)

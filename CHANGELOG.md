@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0
+
+- Errors (EYF-954), as in the Flutter player 0.13.0: set
+  `onEYZFlowPlayerError` to receive the errors the player handles on its own,
+  with what it was doing: `licence check failed`, `playback session failed`,
+  `device id unavailable` and `playback failed` (AVFoundation or FairPlay).
+  The error is raw, so the host must redact it. New:
+  `EYZFlowPlayerErrorHandler`, `EYZFlowPlaybackFailure`.
+
 ## 0.10.0
 
 - Episodes (EYF-557), as in the web player 0.14.0: on an episode, a Next
