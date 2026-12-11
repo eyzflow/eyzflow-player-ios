@@ -292,7 +292,7 @@ public final class EYZFlowPlayback {
     }
 
     /// `startBitrate`: the options', else the config's.
-    private var wantedStartBitrate: Double? {
+    var wantedStartBitrate: Double? {
         options.startBitrate.map(Double.init) ?? config.startBitrate.map(Double.init)
     }
 

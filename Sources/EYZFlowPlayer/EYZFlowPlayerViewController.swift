@@ -966,7 +966,8 @@ extension EYZFlowPlayerViewController {
             // the film stays paused in AVKit's player, reporting nothing.
             driver = EpisodeRecapVideoDriver(
                 accessHeader: options.isProtected ? playback.accessHeader : nil,
-                defaultSound: options.recapSound ?? config.recapSound
+                defaultSound: options.recapSound ?? config.recapSound,
+                startBitrate: validStartBitrate(playback.wantedStartBitrate)
             )
         } else if plays, let player = playback.player, let viewer = playback.beginRecapHold() {
             let video = RecapVideoDriver(player: player, viewerPosition: viewer, defaultSound: options.recapSound ?? config.recapSound)

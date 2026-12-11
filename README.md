@@ -271,7 +271,8 @@ FairPlay keys load as usual). Unlike the web player, there is no
 `maxBitrate` cap on iPhone, iPad and Apple TV.
 
 Ads start at the same quality: IMA is told to pick the ad's media file at or
-below `startBitrate` (or the closest one when none is).
+below `startBitrate` (or the closest one when none is). A season recap's
+episode moments start at it too, within the recap's 720p.
 
 ### Skip intro, recap and credits
 

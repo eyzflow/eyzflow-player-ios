@@ -33,12 +33,13 @@ public struct HLSStartVariant: Sendable, Hashable {
 }
 
 /// The start variant for `startBitrate` in `master`, loaded from `url`; nil
-/// when the playlist has no variants.
-public func hlsStartVariant(master: String, url: URL, startBitrate: Int) -> HLSStartVariant? {
+/// when the playlist has no variants. With `maxHeight`, variants taller than
+/// it (by `RESOLUTION`) are left out of the choice, unless none is that low.
+public func hlsStartVariant(master: String, url: URL, startBitrate: Int, maxHeight: Int? = nil) -> HLSStartVariant? {
     var lines = master.components(separatedBy: "\n").map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
 
     // Each variant: its #EXT-X-STREAM-INF line up to and with its URI line.
-    var variants: [(range: ClosedRange<Int>, bandwidth: Int)] = []
+    var variants: [(range: ClosedRange<Int>, bandwidth: Int, height: Int?)] = []
     var index = 0
     while index < lines.count {
         let line = lines[index]
@@ -55,14 +56,22 @@ public func hlsStartVariant(master: String, url: URL, startBitrate: Int) -> HLSS
             index = uriIndex + 1
             continue
         }
-        variants.append((index...uriIndex, bandwidth))
+        let height = hlsAttribute("RESOLUTION", in: line)
+            .flatMap { $0.split(separator: "x").last }
+            .flatMap { Int($0) }
+        variants.append((index...uriIndex, bandwidth, height))
         index = uriIndex + 1
     }
     guard !variants.isEmpty else { return nil }
 
-    let atOrBelow = variants.indices.filter { variants[$0].bandwidth <= startBitrate }
+    func fits(_ i: Int) -> Bool {
+        guard let maxHeight, let height = variants[i].height else { return true }
+        return height <= maxHeight
+    }
+    let candidates = variants.indices.contains(where: fits) ? variants.indices.filter(fits) : Array(variants.indices)
+    let atOrBelow = candidates.filter { variants[$0].bandwidth <= startBitrate }
     let chosen = atOrBelow.max { variants[$0].bandwidth < variants[$1].bandwidth }
-        ?? variants.indices.min { variants[$0].bandwidth < variants[$1].bandwidth }!
+        ?? candidates.min { variants[$0].bandwidth < variants[$1].bandwidth }!
     let bandwidth = variants[chosen].bandwidth
     guard chosen != 0 else { return HLSStartVariant(bandwidth: bandwidth, playlist: nil) }
 
@@ -129,11 +138,17 @@ public func loadHLSStartVariant(
     http: any HTTPClient = URLSessionHTTPClient(),
     master: URL,
     startBitrate: Int,
+    maxHeight: Int? = nil,
     timeout: Duration = .seconds(3)
 ) async -> HLSStartVariant? {
     var request = URLRequest(url: master)
     request.httpMethod = "GET"
     request.timeoutInterval = timeout.inSecondsDouble
     guard let (data, response) = try? await http.send(request), response.statusCode == 200 else { return nil }
-    return hlsStartVariant(master: String(decoding: data, as: UTF8.self), url: master, startBitrate: startBitrate)
+    return hlsStartVariant(
+        master: String(decoding: data, as: UTF8.self),
+        url: master,
+        startBitrate: startBitrate,
+        maxHeight: maxHeight
+    )
 }

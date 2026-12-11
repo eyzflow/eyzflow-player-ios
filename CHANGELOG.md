@@ -12,7 +12,8 @@
   `hlsStartVariant(master:url:startBitrate:)`, `loadHLSStartVariant`,
   `validStartBitrate`, `imaAdBitrateKbps`, `PlayerConfig.startBitrate`,
   `PlayerConfigOverride.startBitrate`. Ads start at the same quality: IMA
-  picks the ad's media file at or below `startBitrate`.
+  picks the ad's media file at or below `startBitrate`, and a season recap's
+  episode moments start at it within 720p (`hlsStartVariant(maxHeight:)`).
 
 ## 0.11.0
 

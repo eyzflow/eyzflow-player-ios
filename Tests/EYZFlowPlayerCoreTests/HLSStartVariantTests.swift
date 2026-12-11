@@ -142,4 +142,18 @@ struct PlayerConfigStartBitrateTests {
             #expect(imaAdBitrateKbps(value) == nil)
         }
     }
+
+    @Test("with maxHeight (the recap's 720p), a high startBitrate starts on the tallest variant within it")
+    func maxHeightCapsTheStart() throws {
+        let start = try #require(hlsStartVariant(master: master, url: masterURL, startBitrate: 20_000_000, maxHeight: 720))
+        #expect(start.bandwidth == 2_800_000)
+        #expect(variantURIs(try #require(start.playlist)).first == "https://stream.eyzflow.com/abc/video/720p/index.m3u8")
+        // Below the limit, startBitrate still decides.
+        #expect(hlsStartVariant(master: master, url: masterURL, startBitrate: 1_000_000, maxHeight: 720)?.bandwidth == 900_000)
+    }
+
+    @Test("when every variant is taller than maxHeight, the limit is ignored")
+    func maxHeightBelowEveryVariant() {
+        #expect(hlsStartVariant(master: master, url: masterURL, startBitrate: 20_000_000, maxHeight: 240)?.bandwidth == 6_000_000)
+    }
 }

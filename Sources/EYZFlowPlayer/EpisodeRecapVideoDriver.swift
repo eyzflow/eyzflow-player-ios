@@ -19,7 +19,16 @@ import UIKit
 final class EpisodeRecapVideoDriver: RecapVideoSurface {
     private let player = AVPlayer()
     private let accessHeader: String?
+    /// The film's `startBitrate` (EYF-1003): each episode starts on the
+    /// highest variant at or below it and no taller than 720p.
+    private let startBitrate: Int?
+    private let loadStartVariant: @Sendable (URL, Int) async -> HLSStartVariant?
     private let defaults: UserDefaults
+    /// The episode whose reordered playlist is being fetched.
+    private var preparing: String?
+    /// Serves the reordered playlist of the episode loaded; the asset holds
+    /// it weakly.
+    private var startLoader: StartPlaylistLoader?
     /// The episode loaded on the player, its key loader and its item.
     private var loaded: (stream: String, item: AVPlayerItem, keys: FairPlayKeyLoader?)?
     private var statusObservation: NSKeyValueObservation?
@@ -35,8 +44,19 @@ final class EpisodeRecapVideoDriver: RecapVideoSurface {
 
     /// `accessHeader`: the film's DRM `access-token`, for protected
     /// episodes; nil plays them clear (a trailer, or an unprotected test).
-    init(accessHeader: String?, defaultSound: Bool, defaults: UserDefaults = .standard) {
+    init(
+        accessHeader: String?,
+        defaultSound: Bool,
+        startBitrate: Int? = nil,
+        defaults: UserDefaults = .standard,
+        loadStartVariant: (@Sendable (URL, Int) async -> HLSStartVariant?)? = nil
+    ) {
         self.accessHeader = accessHeader
+        self.startBitrate = startBitrate
+        // Within the slide's start timeout: a slow playlist keeps AVPlayer's start.
+        self.loadStartVariant = loadStartVariant ?? { master, bitrate in
+            await loadHLSStartVariant(master: master, startBitrate: bitrate, maxHeight: RecapVideo.maxHeight, timeout: .seconds(2))
+        }
         self.defaults = defaults
         super.init(sound: RecapVideo.sound(stored: defaults.string(forKey: RecapVideo.soundDefaultsKey), defaultOn: defaultSound))
         player.isMuted = true
@@ -63,7 +83,7 @@ final class EpisodeRecapVideoDriver: RecapVideoSurface {
             guard !Task.isCancelled, let self, self.current?.id == id, self.shownAt == nil else { return }
             self.stopMoment()
         }
-        if loaded?.stream != stream { load(stream) }
+        if loaded?.stream != stream, preparing != stream { load(stream) }
         startWhenReady(id)
     }
 
@@ -109,15 +129,36 @@ final class EpisodeRecapVideoDriver: RecapVideoSurface {
         layerView.playerLayer.player = nil
         player.replaceCurrentItem(with: nil)
         loaded = nil
+        preparing = nil
+        startLoader = nil
     }
 
     // MARK: Loading
 
-    /// Puts `stream` on the player: its own asset and, when protected, its
-    /// own key loader at its own licence URL.
+    /// Puts `stream` on the player; with `startBitrate`, once its master
+    /// playlist is reordered (or could not be).
     private func load(_ stream: String) {
+        guard let startBitrate else {
+            put(stream, start: nil)
+            return
+        }
+        preparing = stream
+        let master = EYZFlowSource(id: stream, title: "").hlsStreamURL
+        let fetch = loadStartVariant
+        Task { [weak self] in
+            let variant = await fetch(master, startBitrate)
+            guard let self, !self.ended, self.preparing == stream else { return }
+            self.preparing = nil
+            self.put(stream, start: variant)
+        }
+    }
+
+    /// Its own asset and, when protected, its own key loader at its own
+    /// licence URL. With `start`, AVPlayer starts on that variant.
+    private func put(_ stream: String, start: HLSStartVariant?) {
         let source = EYZFlowSource(id: stream, title: "")
-        let asset = AVURLAsset(url: source.hlsStreamURL)
+        startLoader = start?.playlist.flatMap { StartPlaylistLoader(master: source.hlsStreamURL, playlist: $0) }
+        let asset = startLoader?.makeAsset() ?? AVURLAsset(url: source.hlsStreamURL)
         var keys: FairPlayKeyLoader?
         if accessHeader != nil, !FairPlayKeyLoader.isSupported {
             // FairPlay throws on the Simulator: the stills stay.
@@ -137,6 +178,7 @@ final class EpisodeRecapVideoDriver: RecapVideoSurface {
             keys = loader
         }
         let item = AVPlayerItem(asset: asset)
+        if start != nil { item.startsOnFirstEligibleVariant = true }
         item.preferredMaximumResolution = CGSize(width: 1280, height: RecapVideo.maxHeight)
         // Each moment is a few seconds; buffering further only fetches what
         // is thrown away.
