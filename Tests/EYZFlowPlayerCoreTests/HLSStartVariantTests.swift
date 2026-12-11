@@ -128,4 +128,18 @@ struct PlayerConfigStartBitrateTests {
         #expect(remote.merged(with: PlayerConfigOverride(startBitrate: 20_000_000)).startBitrate == 20_000_000)
         #expect(remote.merged(with: PlayerConfigOverride()).startBitrate == 8_000_000)
     }
+
+    @Test("IMA's ad bitrate is startBitrate in kbit/s")
+    func imaAdBitrateIsStartBitrateInKbps() {
+        #expect(imaAdBitrateKbps(20_000_000) == 20_000)
+        #expect(imaAdBitrateKbps(2_500_400) == 2_500)
+        #expect(imaAdBitrateKbps(400) == 1)
+    }
+
+    @Test("without a valid startBitrate, IMA picks the ad file itself")
+    func imaAdBitrateIsLeftToIMAWithoutAValidValue() {
+        for value in [nil, 0, -1, Double.nan] as [Double?] {
+            #expect(imaAdBitrateKbps(value) == nil)
+        }
+    }
 }

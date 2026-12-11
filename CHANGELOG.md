@@ -10,8 +10,9 @@
   playlist's first quality, so the player moves the one to start on to the
   top and serves that playlist itself. New: `HLSStartVariant`,
   `hlsStartVariant(master:url:startBitrate:)`, `loadHLSStartVariant`,
-  `validStartBitrate`, `PlayerConfig.startBitrate`,
-  `PlayerConfigOverride.startBitrate`.
+  `validStartBitrate`, `imaAdBitrateKbps`, `PlayerConfig.startBitrate`,
+  `PlayerConfigOverride.startBitrate`. Ads start at the same quality: IMA
+  picks the ad's media file at or below `startBitrate`.
 
 ## 0.11.0
 

@@ -291,11 +291,15 @@ public final class EYZFlowPlayback {
         return config.merged(with: options.config)
     }
 
+    /// `startBitrate`: the options', else the config's.
+    private var wantedStartBitrate: Double? {
+        options.startBitrate.map(Double.init) ?? config.startBitrate.map(Double.init)
+    }
+
     /// Works out where playback starts for `startBitrate` (the options',
     /// else the config's), before the player mounts.
     private func prepareStartVariant() async {
-        let wanted = options.startBitrate.map(Double.init) ?? config.startBitrate.map(Double.init)
-        guard let bitrate = validStartBitrate(wanted) else { return }
+        guard let bitrate = validStartBitrate(wantedStartBitrate) else { return }
         let master = options.source.hlsStreamURL
         guard let variant = await loadHLSStartVariant(master: master, startBitrate: bitrate) else { return }
         startVariant = (master, variant)
@@ -1024,7 +1028,12 @@ extension EYZFlowPlayback {
     /// ad host shows them.
     fileprivate func makeAdScheduler(for player: AVPlayer) -> AdBreakScheduler? {
         guard let ads, let adHost else { return nil }
-        let driver = IMAAdDriver(adTagURL: ads.adTagURL, player: player, host: adHost)
+        let driver = IMAAdDriver(
+            adTagURL: ads.adTagURL,
+            player: player,
+            host: adHost,
+            adBitrateKbps: imaAdBitrateKbps(wantedStartBitrate)
+        )
         let scheduler = AdBreakScheduler(ads: ads, driver: driver) { [weak player] in
             // AirPlay: no ads on the TV.
             player?.isExternalPlaybackActive ?? false

@@ -7,6 +7,15 @@ public func validStartBitrate(_ value: Double?) -> Int? {
     return Int(value.rounded())
 }
 
+/// The ad bitrate IMA should pick for `startBitrate` (bits per second), in
+/// kbit/s (`IMAAdsRenderingSettings.bitrate`), or nil to leave the choice to
+/// IMA. IMA plays the ad's media file at or below it, or the closest one when
+/// none is, so ads start at the same quality as the content (EYF-1003).
+public func imaAdBitrateKbps(_ startBitrate: Double?) -> Int? {
+    guard let bitrate = validStartBitrate(startBitrate) else { return nil }
+    return max(1, Int((Double(bitrate) / 1000).rounded()))
+}
+
 /// Where AVPlayer starts a stream for a `startBitrate` (EYF-1003).
 ///
 /// AVPlayer has no starting bitrate: with `startsOnFirstEligibleVariant` it

@@ -34,6 +34,9 @@ protocol AdContainerHost: AnyObject {
 @MainActor
 final class IMAAdDriver: NSObject, AdDriver {
     let adTagURL: String
+    /// The ad media file's bitrate IMA picks, kbit/s, from `startBitrate`
+    /// (EYF-1003). Nil: IMA chooses from the network it detects.
+    let adBitrateKbps: Int?
     private weak var player: AVPlayer?
     private weak var host: (any AdContainerHost)?
     /// Set once by the owner, before the first request.
@@ -50,8 +53,9 @@ final class IMAAdDriver: NSObject, AdDriver {
     private weak var lastFocus: AnyObject?
     #endif
 
-    init(adTagURL: String, player: AVPlayer, host: any AdContainerHost) {
+    init(adTagURL: String, player: AVPlayer, host: any AdContainerHost, adBitrateKbps: Int? = nil) {
         self.adTagURL = adTagURL
+        self.adBitrateKbps = adBitrateKbps
         self.player = player
         self.host = host
         let settings = IMASettings()
@@ -156,6 +160,7 @@ final class IMAAdDriver: NSObject, AdDriver {
         self.manager = manager
         manager.delegate = self
         let rendering = IMAAdsRenderingSettings()
+        if let adBitrateKbps { rendering.bitrate = adBitrateKbps }
         manager.initialize(with: rendering)
         // Seconds; 0 is a VMAP's pre-roll, -1 its post-roll. A VAST has none.
         let cuePoints = manager.adCuePoints.compactMap { ($0 as? NSNumber)?.doubleValue }.map { seconds in

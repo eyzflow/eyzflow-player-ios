@@ -270,6 +270,9 @@ to start on to the top, and serves that playlist to AVPlayer itself (an
 FairPlay keys load as usual). Unlike the web player, there is no
 `maxBitrate` cap on iPhone, iPad and Apple TV.
 
+Ads start at the same quality: IMA is told to pick the ad's media file at or
+below `startBitrate` (or the closest one when none is).
+
 ### Skip intro, recap and credits
 
 The intro, recap, opening and closing credits marked on a stream in the
