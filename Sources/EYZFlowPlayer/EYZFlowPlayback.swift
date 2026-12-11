@@ -44,6 +44,11 @@ public final class EYZFlowPlayback {
     private let tracker: PlaybackEventTracker
     private let recorder: WatchProgressRecorder?
     private var keyLoader: FairPlayKeyLoader?
+    /// Where playback starts for `startBitrate` (EYF-1003), for the stream
+    /// it was worked out for; nil: AVPlayer's own start.
+    private var startVariant: (master: URL, variant: HLSStartVariant)?
+    /// Serves the reordered master playlist while the asset plays.
+    private var startPlaylistLoader: StartPlaylistLoader?
     private var item: AVPlayerItem?
     private var observations: [NSKeyValueObservation] = []
     private var notificationTokens: [any NSObjectProtocol] = []
@@ -260,6 +265,8 @@ public final class EYZFlowPlayback {
             resolveEndScreen()
         #endif
         guard state == .loading else { return }
+        await prepareStartVariant()
+        guard state == .loading else { return }
         loadRecaps()
         switch coordinator.status {
         case .ready(let accessHeader):
@@ -282,6 +289,16 @@ public final class EYZFlowPlayback {
             config = remote
         }
         return config.merged(with: options.config)
+    }
+
+    /// Works out where playback starts for `startBitrate` (the options',
+    /// else the config's), before the player mounts.
+    private func prepareStartVariant() async {
+        let wanted = options.startBitrate.map(Double.init) ?? config.startBitrate.map(Double.init)
+        guard let bitrate = validStartBitrate(wanted) else { return }
+        let master = options.source.hlsStreamURL
+        guard let variant = await loadHLSStartVariant(master: master, startBitrate: bitrate) else { return }
+        startVariant = (master, variant)
     }
 
     private func resolveEndScreen() {
@@ -450,7 +467,11 @@ public final class EYZFlowPlayback {
         resumeLanded = (seconds ?? 0) <= 0
         recorder?.reload(from: seconds.map { .milliseconds(Int64($0 * 1000)) })
         seeks.reset(to: .milliseconds(Int64((seconds ?? 0) * 1000)))
-        let asset = AVURLAsset(url: source.hlsStreamURL)
+        // With `startBitrate`, AVPlayer starts on the playlist's first variant,
+        // and the one to start on is moved there (EYF-1003).
+        let start = startVariant.flatMap { $0.master == source.hlsStreamURL ? $0.variant : nil }
+        startPlaylistLoader = start?.playlist.flatMap { StartPlaylistLoader(master: source.hlsStreamURL, playlist: $0) }
+        let asset = startPlaylistLoader?.makeAsset() ?? AVURLAsset(url: source.hlsStreamURL)
         if let accessHeader {
             let loader = FairPlayKeyLoader(
                 configuration: .init(
@@ -467,6 +488,7 @@ public final class EYZFlowPlayback {
             keyLoader = loader
         }
         let item = AVPlayerItem(asset: asset)
+        if start != nil { item.startsOnFirstEligibleVariant = true }
         #if os(tvOS)
             // The title and description in the tvOS info panel.
             item.externalMetadata = metadata()

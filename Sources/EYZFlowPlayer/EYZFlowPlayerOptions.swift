@@ -59,6 +59,12 @@ public struct EYZFlowPlayerOptions: Sendable {
     public var watchProgressStore: (any WatchProgressStore)?
     /// Start playing as soon as the stream is ready.
     public var autoplay: Bool
+    /// The bitrate playback starts at, in bits per second, e.g. 20_000_000 to
+    /// start background and short videos at the top quality instead of
+    /// blurry: the player starts on the highest quality at or below it.
+    /// Quality still adapts after the start. Wins over the config's
+    /// `startBitrate`; nil: the config's, else AVPlayer's own start.
+    public var startBitrate: Int?
     /// The Cast receiver films play on: the EYZFlow receiver by default. Nil
     /// turns Chromecast off. iPhone and iPad only.
     public var castReceiverAppID: String?
@@ -165,6 +171,7 @@ public struct EYZFlowPlayerOptions: Sendable {
         watchProgressStore: (any WatchProgressStore)? = nil,
         saveWatchProgress: Bool = true,
         autoplay: Bool = true,
+        startBitrate: Int? = nil,
         castReceiverAppID: String? = eyzflowCastReceiverAppID,
         onEvent: (@MainActor @Sendable (PlaybackEvent) -> Void)? = nil,
         onSignal: (@MainActor @Sendable (StreamSignal?) -> Void)? = nil,
@@ -205,6 +212,7 @@ public struct EYZFlowPlayerOptions: Sendable {
         self.watchProgressStore = watchProgressStore
         self.saveWatchProgress = saveWatchProgress
         self.autoplay = autoplay
+        self.startBitrate = startBitrate
         self.castReceiverAppID = castReceiverAppID
         self.onEvent = onEvent
         self.onSignal = onSignal

@@ -47,7 +47,7 @@ struct PlayerLicenseClientTests {
             "player_version": .string(eyzflowPlayerVersion),
             "app": ["platform": "androidtv", "id": "com.example.tv"],
         ])
-        #expect(eyzflowPlayerVersion == "ios/0.11.0")
+        #expect(eyzflowPlayerVersion == "ios/0.12.0")
     }
 
     @Test("sends config_id when given")

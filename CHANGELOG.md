@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.12.0
+
+- Starting quality (EYF-1003), as in the web player 0.20.0: `startBitrate` in
+  `EYZFlowPlayerOptions`, or `startBitrate` in the player config, starts
+  playback on the highest quality at or below it, so background and short
+  videos can start at the top quality instead of opening blurry. Quality
+  still adapts after the start. AVPlayer only starts on the master
+  playlist's first quality, so the player moves the one to start on to the
+  top and serves that playlist itself. New: `HLSStartVariant`,
+  `hlsStartVariant(master:url:startBitrate:)`, `loadHLSStartVariant`,
+  `validStartBitrate`, `PlayerConfig.startBitrate`,
+  `PlayerConfigOverride.startBitrate`.
+
 ## 0.11.0
 
 - Errors (EYF-954), as in the Flutter player 0.13.0: set

@@ -31,7 +31,7 @@ the module `GoogleInteractiveMediaAds`.
 ## Install
 
 ```swift
-.package(url: "https://github.com/eyzflow/eyzflow-player-ios", from: "0.11.0"),
+.package(url: "https://github.com/eyzflow/eyzflow-player-ios", from: "0.12.0"),
 // …
 .product(name: "EYZFlowPlayer", package: "EYZFlowPlayer"),
 ```
@@ -246,6 +246,29 @@ countdown, skip button and click-through over the player.
 - Events: `adBreakStarted` and `adBreakEnded` around each break, including
   one that turns out to have no ad. Analytics count the content only: ad
   time is neither played, paused nor startup time.
+
+### Starting quality
+
+Before it has measured the network, AVPlayer starts a stream at a low
+quality and sharpens it over the first seconds; short or looping background
+videos show that every time. `startBitrate` (or `startBitrate` in the player
+config) sets where playback starts instead, in bits per second:
+
+```swift
+EYZFlowPlayerOptions(streamID: streamID, title: "", startBitrate: 20_000_000)
+```
+
+The player starts on the highest quality at or below it (the lowest when all
+are above it), and quality still adapts after the start, so a slow connection
+steps down instead of stalling. The options' value wins over the config's.
+
+AVPlayer has no starting bitrate, only "start on the playlist's first
+quality", and EYZFlow's playlists list the lowest first. So with
+`startBitrate` the player loads the master playlist first, moves the quality
+to start on to the top, and serves that playlist to AVPlayer itself (an
+`AVAssetResourceLoader` on a scheme of its own; media playlists, segments and
+FairPlay keys load as usual). Unlike the web player, there is no
+`maxBitrate` cap on iPhone, iPad and Apple TV.
 
 ### Skip intro, recap and credits
 
@@ -529,7 +552,7 @@ code (`DEVICE_LIMIT`, `APP_NOT_ALLOWED`, …) fails with that code.
 | Type | Does |
 | --- | --- |
 | `EYZFlowEndpoints` | API and stream CDN origins (production by default). |
-| `PlayerPlatform`, `PlayerApp`, `eyzflowPlayerVersion` | What the player says it is (`ios`, `tvos`, …; `ios/0.11.0`). |
+| `PlayerPlatform`, `PlayerApp`, `eyzflowPlayerVersion` | What the player says it is (`ios`, `tvos`, …; `ios/0.12.0`). |
 | `PlayerLicenseClient.acquire(_:)`, `PlayerLicenseSession` | Player key check and renewal (at `refresh_after`, never sooner than 10 s, a minute after a failure, a refusal reported once). |
 | `PlaybackSessionClient` `open` / `heartbeat` / `close` | Stream and device limits (`X-Device-Id`, `platform`). |
 | `buildAccessToken(_:parameters:)` | The DRM `access-token` header. |
