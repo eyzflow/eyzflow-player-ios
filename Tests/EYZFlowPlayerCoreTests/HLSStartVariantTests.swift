@@ -156,4 +156,47 @@ struct PlayerConfigStartBitrateTests {
     func maxHeightBelowEveryVariant() {
         #expect(hlsStartVariant(master: master, url: masterURL, startBitrate: 20_000_000, maxHeight: 240)?.bandwidth == 6_000_000)
     }
+
+    @Test("with a floor (keepStartQuality), variants below that share of the start one are left out")
+    func floorLeavesLowVariantsOut() throws {
+        let start = try #require(hlsStartVariant(master: master, url: masterURL, startBitrate: 20_000_000, floor: startQualityFloor))
+        #expect(start.bandwidth == 6_000_000)
+        let playlist = try #require(start.playlist)
+        // 2.8 and 0.9 Mbit/s are below half of 6: only the start variant stays.
+        #expect(variantURIs(playlist) == ["https://stream.eyzflow.com/abc/video/1080p/index.m3u8"])
+        // Audio, keys and I-frame playlists stay.
+        #expect(playlist.contains("URI=\"https://stream.eyzflow.com/abc/audio/de/index.m3u8\""))
+        #expect(playlist.contains("#EXT-X-SESSION-KEY:METHOD=SAMPLE-AES,URI=\"skd://key-id\""))
+        #expect(playlist.contains("#EXT-X-I-FRAME-STREAM-INF"))
+    }
+
+    @Test("a floor keeps the variants at or above it, the start one first")
+    func floorKeepsHigherVariants() throws {
+        let start = try #require(hlsStartVariant(master: master, url: masterURL, startBitrate: 3_000_000, floor: 0.3))
+        #expect(start.bandwidth == 2_800_000)
+        #expect(variantURIs(try #require(start.playlist)) == [
+            "https://stream.eyzflow.com/abc/video/720p/index.m3u8",
+            "https://stream.eyzflow.com/abc/video/360p/index.m3u8",
+            "https://stream.eyzflow.com/abc/video/1080p/index.m3u8",
+        ])
+    }
+
+    @Test("a floor with nothing below the start variant changes nothing")
+    func floorOnLowestStart() {
+        // The lowest variant is first and nothing is below it: the original plays.
+        #expect(hlsStartVariant(master: master, url: masterURL, startBitrate: 100_000, floor: startQualityFloor)?.playlist == nil)
+    }
+
+    @Test("a floor that leaves variants out serves a playlist even when the start variant is already first")
+    func floorWithStartAlreadyFirst() throws {
+        let topFirst = master
+            .replacingOccurrences(of: "video/360p/index.m3u8", with: "TMP")
+            .replacingOccurrences(of: "BANDWIDTH=900000,AVERAGE-BANDWIDTH=25000000", with: "BANDWIDTH=9000000")
+        let start = try #require(hlsStartVariant(master: topFirst, url: masterURL, startBitrate: 20_000_000, floor: startQualityFloor))
+        #expect(start.bandwidth == 9_000_000)
+        #expect(variantURIs(try #require(start.playlist)) == [
+            "https://stream.eyzflow.com/abc/TMP",
+            "https://stream.eyzflow.com/abc/video/1080p/index.m3u8",
+        ])
+    }
 }

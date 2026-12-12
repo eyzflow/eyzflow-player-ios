@@ -14,6 +14,12 @@
   `PlayerConfigOverride.startBitrate`. Ads start at the same quality: IMA
   picks the ad's media file at or below `startBitrate`, and a season recap's
   episode moments start at it within 720p (`hlsStartVariant(maxHeight:)`).
+- `keepStartQuality` in `EYZFlowPlayerOptions` (off by default): with
+  `startBitrate`, the served playlist leaves out the qualities below half of
+  the start one, so AVPlayer cannot fall back to the lowest before its first
+  frame, which it does on all but fast connections. A stall, or 3 seconds of
+  waiting for data, switches to the full playlist at the same position. New:
+  `hlsStartVariant(floor:)`, `startQualityFloor`, `startFloorPatience`.
 
 ## 0.11.0
 

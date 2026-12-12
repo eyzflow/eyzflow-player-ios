@@ -49,6 +49,14 @@ public final class EYZFlowPlayback {
     private var startVariant: (master: URL, variant: HLSStartVariant)?
     /// Serves the reordered master playlist while the asset plays.
     private var startPlaylistLoader: StartPlaylistLoader?
+    /// The item plays a playlist without the low qualities
+    /// (`keepStartQuality`); a stall swaps in the full one.
+    private var startFloored = false
+    /// When the floored item began waiting for data; nil while it plays.
+    private var flooredWaitSince: Date?
+    /// The full playlist is seeking to where the floored one stopped: its
+    /// positions on the way are not the viewer seeking.
+    private var floorSwapSeeking = false
     private var item: AVPlayerItem?
     private var observations: [NSKeyValueObservation] = []
     private var notificationTokens: [any NSObjectProtocol] = []
@@ -301,7 +309,11 @@ public final class EYZFlowPlayback {
     private func prepareStartVariant() async {
         guard let bitrate = validStartBitrate(wantedStartBitrate) else { return }
         let master = options.source.hlsStreamURL
-        guard let variant = await loadHLSStartVariant(master: master, startBitrate: bitrate) else { return }
+        guard let variant = await loadHLSStartVariant(
+            master: master,
+            startBitrate: bitrate,
+            floor: options.keepStartQuality ? startQualityFloor : nil
+        ) else { return }
         startVariant = (master, variant)
     }
 
@@ -463,6 +475,7 @@ public final class EYZFlowPlayback {
 
     // MARK: Mounting
 
+
     private func mount(from seconds: Double?) {
         let source = options.source
         resumeSeconds = seconds
@@ -475,6 +488,8 @@ public final class EYZFlowPlayback {
         // and the one to start on is moved there (EYF-1003).
         let start = startVariant.flatMap { $0.master == source.hlsStreamURL ? $0.variant : nil }
         startPlaylistLoader = start?.playlist.flatMap { StartPlaylistLoader(master: source.hlsStreamURL, playlist: $0) }
+        startFloored = options.keepStartQuality && startPlaylistLoader != nil
+        flooredWaitSince = nil
         let asset = startPlaylistLoader?.makeAsset() ?? AVURLAsset(url: source.hlsStreamURL)
         if let accessHeader {
             let loader = FairPlayKeyLoader(
@@ -580,6 +595,9 @@ public final class EYZFlowPlayback {
             center.addObserver(forName: AVPlayerItem.mediaSelectionDidChangeNotification, object: item, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.mediaSelectionChanged() }
             },
+            center.addObserver(forName: AVPlayerItem.playbackStalledNotification, object: item, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.dropStartFloor() }
+            },
         ]
         // Every half second: ad breaks are found by the position moving on.
         timeObserver = player.addPeriodicTimeObserver(
@@ -609,6 +627,7 @@ public final class EYZFlowPlayback {
         guard let player, let item else { return }
         let waiting = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
         let isBuffering = waiting && player.reasonForWaitingToPlay != .noItemToPlay
+        watchFlooredWait(isBuffering)
         tracker.update(
             isReady: item.status == .readyToPlay,
             isPlaying: player.timeControlStatus == .playing,
@@ -616,6 +635,65 @@ public final class EYZFlowPlayback {
             position: currentPosition,
             duration: currentDuration
         )
+    }
+
+    // MARK: Start floor (keepStartQuality)
+
+    /// Starts or clears the clock on a floored item waiting for data: one
+    /// that cannot start or play on within `startFloorPatience` gets the
+    /// full playlist.
+    private func watchFlooredWait(_ isBuffering: Bool) {
+        guard startFloored, isBuffering else {
+            flooredWaitSince = nil
+            return
+        }
+        guard flooredWaitSince == nil, let item else { return }
+        let since = Date()
+        flooredWaitSince = since
+        Task { [weak self] in
+            try? await Task.sleep(for: startFloorPatience)
+            guard let self, self.item === item, self.flooredWaitSince == since else { return }
+            self.dropStartFloor()
+        }
+    }
+
+    /// The floored playlist could not keep up: plays on from the full one,
+    /// at the same position and with the same play state.
+    private func dropStartFloor() {
+        guard startFloored, let player, let floored = item else { return }
+        startFloored = false
+        flooredWaitSince = nil
+        let position = floored.currentTime()
+        let asset = AVURLAsset(url: options.source.hlsStreamURL)
+        keyLoader?.attach(asset)
+        let item = AVPlayerItem(asset: asset)
+        #if os(tvOS)
+            item.externalMetadata = floored.externalMetadata
+        #endif
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        timeObserver = nil
+        observations.forEach { $0.invalidate() }
+        notificationTokens.forEach { NotificationCenter.default.removeObserver($0) }
+        groupLoad?.cancel()
+        groupLoad = nil
+        audioGroup = nil
+        subtitleGroup = nil
+        lastAudioLanguage = nil
+        lastSubtitleLanguage = nil
+        self.item = item
+        player.replaceCurrentItem(with: item)
+        startPlaylistLoader = nil
+        observe(player: player, item: item)
+        loadMediaSelectionGroups()
+        guard position.isNumeric, position.seconds > 0 else { return }
+        floorSwapSeeking = true
+        player.seek(to: position, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.item === item else { return }
+                self.floorSwapSeeking = false
+                self.seeks.reset(to: .milliseconds(Int64((position.seconds * 1000).rounded())))
+            }
+        }
     }
 
     private func itemStatusChanged() {
@@ -694,7 +772,7 @@ public final class EYZFlowPlayback {
     /// Reports the seek that got the playhead to `position`, if it was one.
     @discardableResult
     private func detectSeek(at position: Duration) -> Seek? {
-        if recapHold != nil { return nil }
+        if recapHold != nil || floorSwapSeeking { return nil }
         guard let seek = seeks.observe(position: position, rate: Double(player?.rate ?? 0)) else { return nil }
         #if canImport(GoogleInteractiveMediaAds)
             // Before the position reaches the ads: a break seeked over is
@@ -832,6 +910,9 @@ public final class EYZFlowPlayback {
         notificationTokens.forEach { NotificationCenter.default.removeObserver($0) }
         notificationTokens = []
         signals.report(nil)
+        startFloored = false
+        flooredWaitSince = nil
+        floorSwapSeeking = false
         recapHold = nil
         heldPlayback = nil
         heldAudio = nil

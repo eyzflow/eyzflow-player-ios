@@ -32,10 +32,29 @@ public struct HLSStartVariant: Sendable, Hashable {
     public let playlist: String?
 }
 
+/// `keepStartQuality`'s floor: qualities below half of the start one are
+/// left out of the start playlist.
+public let startQualityFloor = 0.5
+
+/// How long a floored start may wait for data before the full playlist
+/// takes over.
+public let startFloorPatience: Duration = .seconds(3)
+
 /// The start variant for `startBitrate` in `master`, loaded from `url`; nil
 /// when the playlist has no variants. With `maxHeight`, variants taller than
 /// it (by `RESOLUTION`) are left out of the choice, unless none is that low.
-public func hlsStartVariant(master: String, url: URL, startBitrate: Int, maxHeight: Int? = nil) -> HLSStartVariant? {
+///
+/// With `floor` (a fraction of the start variant's `BANDWIDTH`, e.g. 0.5),
+/// variants below it are left out of the playlist: AVPlayer drops from the
+/// first variant after its first, latency-bound reading, and without them
+/// it cannot start lower. It cannot go lower for the rest of playback either.
+public func hlsStartVariant(
+    master: String,
+    url: URL,
+    startBitrate: Int,
+    maxHeight: Int? = nil,
+    floor: Double? = nil
+) -> HLSStartVariant? {
     var lines = master.components(separatedBy: "\n").map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
 
     // Each variant: its #EXT-X-STREAM-INF line up to and with its URI line.
@@ -73,7 +92,10 @@ public func hlsStartVariant(master: String, url: URL, startBitrate: Int, maxHeig
     let chosen = atOrBelow.max { variants[$0].bandwidth < variants[$1].bandwidth }
         ?? candidates.min { variants[$0].bandwidth < variants[$1].bandwidth }!
     let bandwidth = variants[chosen].bandwidth
-    guard chosen != 0 else { return HLSStartVariant(bandwidth: bandwidth, playlist: nil) }
+    let dropped = floor.map { fraction in
+        variants.indices.filter { Double(variants[$0].bandwidth) < Double(bandwidth) * fraction }
+    } ?? []
+    guard chosen != 0 || !dropped.isEmpty else { return HLSStartVariant(bandwidth: bandwidth, playlist: nil) }
 
     // Absolute URIs: the playlist is served from another URL than `url`.
     for i in lines.indices {
@@ -87,7 +109,10 @@ public func hlsStartVariant(master: String, url: URL, startBitrate: Int, maxHeig
     }
 
     let moved = Array(lines[variants[chosen].range])
-    lines.removeSubrange(variants[chosen].range)
+    // Later ranges first, so the earlier ones keep their place.
+    for i in ([chosen] + dropped).sorted(by: { variants[$0].range.lowerBound > variants[$1].range.lowerBound }) {
+        lines.removeSubrange(variants[i].range)
+    }
     lines.insert(contentsOf: moved, at: variants[0].range.lowerBound)
     return HLSStartVariant(bandwidth: bandwidth, playlist: lines.joined(separator: "\n"))
 }
@@ -139,6 +164,7 @@ public func loadHLSStartVariant(
     master: URL,
     startBitrate: Int,
     maxHeight: Int? = nil,
+    floor: Double? = nil,
     timeout: Duration = .seconds(3)
 ) async -> HLSStartVariant? {
     var request = URLRequest(url: master)
@@ -149,6 +175,7 @@ public func loadHLSStartVariant(
         master: String(decoding: data, as: UTF8.self),
         url: master,
         startBitrate: startBitrate,
-        maxHeight: maxHeight
+        maxHeight: maxHeight,
+        floor: floor
     )
 }

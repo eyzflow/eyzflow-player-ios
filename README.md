@@ -270,9 +270,28 @@ to start on to the top, and serves that playlist to AVPlayer itself (an
 FairPlay keys load as usual). Unlike the web player, there is no
 `maxBitrate` cap on iPhone, iPad and Apple TV.
 
-Ads start at the same quality: IMA is told to pick the ad's media file at or
-below `startBitrate` (or the closest one when none is). A season recap's
-episode moments start at it too, within the recap's 720p.
+AVPlayer can still step down before the first frame: it measures the
+connection on the small playlist files, reads it as slow, and falls back to
+the lowest quality. In our tests that happened on everything but fast
+connections (about 20 Mbit/s and up). `keepStartQuality` stops it, for short
+and background videos:
+
+```swift
+EYZFlowPlayerOptions(streamID: streamID, title: "", startBitrate: 20_000_000, keepStartQuality: true)
+```
+
+The playlist the player serves then leaves out the qualities below half of
+the start one, so AVPlayer has nothing lower to fall back to. If playback
+stalls, or waits for data for 3 seconds, the player plays on from the full
+playlist at the same position. It is off by default because of that pause:
+on a slow connection the first seconds, or a later drop in speed, cost a few
+seconds of waiting before playback goes on at a lower quality.
+
+Ads: IMA is told to pick the ad's media file at or below `startBitrate` (or
+the closest one when none is). IMA on iPhone and Apple TV prefers an ad's HLS
+file, which adapts on its own, so this only picks the file of ads that have
+MP4 files only. A season recap's episode moments start at `startBitrate`
+too, within the recap's 720p.
 
 ### Skip intro, recap and credits
 

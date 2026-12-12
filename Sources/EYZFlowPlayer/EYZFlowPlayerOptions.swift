@@ -65,6 +65,14 @@ public struct EYZFlowPlayerOptions: Sendable {
     /// Quality still adapts after the start. Wins over the config's
     /// `startBitrate`; nil: the config's, else AVPlayer's own start.
     public var startBitrate: Int?
+    /// With `startBitrate`: also leaves the qualities below half of the start
+    /// one out of the playlist, so AVPlayer cannot fall back to the lowest
+    /// before it has measured the connection, which it otherwise does on all
+    /// but fast connections. If playback stalls, the player plays on from the
+    /// full playlist at the same position. Off by default: on a slow
+    /// connection the first seconds can stall before that happens. Suits
+    /// short and background videos.
+    public var keepStartQuality: Bool
     /// The Cast receiver films play on: the EYZFlow receiver by default. Nil
     /// turns Chromecast off. iPhone and iPad only.
     public var castReceiverAppID: String?
@@ -172,6 +180,7 @@ public struct EYZFlowPlayerOptions: Sendable {
         saveWatchProgress: Bool = true,
         autoplay: Bool = true,
         startBitrate: Int? = nil,
+        keepStartQuality: Bool = false,
         castReceiverAppID: String? = eyzflowCastReceiverAppID,
         onEvent: (@MainActor @Sendable (PlaybackEvent) -> Void)? = nil,
         onSignal: (@MainActor @Sendable (StreamSignal?) -> Void)? = nil,
@@ -213,6 +222,7 @@ public struct EYZFlowPlayerOptions: Sendable {
         self.saveWatchProgress = saveWatchProgress
         self.autoplay = autoplay
         self.startBitrate = startBitrate
+        self.keepStartQuality = keepStartQuality
         self.castReceiverAppID = castReceiverAppID
         self.onEvent = onEvent
         self.onSignal = onSignal
