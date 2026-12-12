@@ -135,6 +135,10 @@ struct LoaderView: View {
                 ? ["source": "internal"]
                 : storefrontID.trimmed.nilIfEmpty.map { ["storefront_id": .string($0)] } ?? [:],
             deviceName: "Example \(PlayerPlatform.current.wireName)",
+            // Launch with EYZFLOW_START_BITRATE=20000000 to start at the top quality.
+            startBitrate: ProcessInfo.processInfo.environment["EYZFLOW_START_BITRATE"].flatMap { Int($0) },
+            // EYZFLOW_KEEP_START_QUALITY=1 keeps the low qualities out at the start.
+            keepStartQuality: ProcessInfo.processInfo.environment["EYZFLOW_KEEP_START_QUALITY"].map { $0 == "1" },
             onEvent: { event in add(event.description) },
             endScreen: endScreen(),
             onLimitReached: { limit in add("limit \(limit.code.wireName)") },
