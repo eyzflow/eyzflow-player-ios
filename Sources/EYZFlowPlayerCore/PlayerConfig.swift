@@ -492,6 +492,9 @@ public struct PlayerConfig: Sendable, Hashable {
     /// start background and short videos at the top quality; nil: AVPlayer's
     /// own start. See `HLSStartVariant`.
     public var startBitrate: Int?
+    /// With `startBitrate`: keep the start quality until playback stands
+    /// still (`keepStartQuality` in `EYZFlowPlayerOptions`). False by default.
+    public var keepStartQuality: Bool
 
     /// The web player's `DEFAULT_CONFIG`, and the backend's defaults.
     public static let defaults = PlayerConfig()
@@ -508,7 +511,8 @@ public struct PlayerConfig: Sendable, Hashable {
         skipButtonTypes: PlayerSkipButtonTypes? = nil,
         endScreen: PlayerEndScreenConfig? = nil,
         watchProgress: PlayerWatchProgressConfig? = nil,
-        startBitrate: Int? = nil
+        startBitrate: Int? = nil,
+        keepStartQuality: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -522,6 +526,7 @@ public struct PlayerConfig: Sendable, Hashable {
         self.endScreen = endScreen
         self.watchProgress = watchProgress
         self.startBitrate = startBitrate
+        self.keepStartQuality = keepStartQuality
     }
 
     /// The backend's camelCase JSON. Missing or mistyped fields keep the
@@ -540,7 +545,8 @@ public struct PlayerConfig: Sendable, Hashable {
             skipButtonTypes: json["skipButtonTypes"]?.objectValue.map(PlayerSkipButtonTypes.init(json:)),
             endScreen: json["endScreen"]?.objectValue.map(PlayerEndScreenConfig.init(json:)),
             watchProgress: json["watchProgress"]?.objectValue.map(PlayerWatchProgressConfig.init(json:)),
-            startBitrate: validStartBitrate(json["startBitrate"]?.numberValue)
+            startBitrate: validStartBitrate(json["startBitrate"]?.numberValue),
+            keepStartQuality: json["keepStartQuality"]?.boolValue ?? false
         )
     }
 
@@ -577,6 +583,7 @@ public struct PlayerConfig: Sendable, Hashable {
         if let endScreen { out["endScreen"] = endScreen.json }
         if let watchProgress { out["watchProgress"] = watchProgress.json }
         if let startBitrate { out["startBitrate"] = .int(startBitrate) }
+        if keepStartQuality { out["keepStartQuality"] = .bool(true) }
         return .object(out)
     }
 
@@ -610,6 +617,8 @@ public struct PlayerConfigOverride: Sendable, Hashable {
     public var watchProgress: PlayerWatchProgressConfig?
     /// Wins over the remote `startBitrate`.
     public var startBitrate: Int?
+    /// Wins over the remote `keepStartQuality`.
+    public var keepStartQuality: Bool?
 
     public init(
         id: String? = nil,
@@ -623,7 +632,8 @@ public struct PlayerConfigOverride: Sendable, Hashable {
         skipButtonTypes: PlayerSkipButtonTypes? = nil,
         endScreen: PlayerEndScreenConfig? = nil,
         watchProgress: PlayerWatchProgressConfig? = nil,
-        startBitrate: Int? = nil
+        startBitrate: Int? = nil,
+        keepStartQuality: Bool? = nil
     ) {
         self.id = id
         self.name = name
@@ -637,6 +647,7 @@ public struct PlayerConfigOverride: Sendable, Hashable {
         self.endScreen = endScreen
         self.watchProgress = watchProgress
         self.startBitrate = startBitrate
+        self.keepStartQuality = keepStartQuality
     }
 }
 
@@ -663,7 +674,8 @@ public func mergePlayerConfig(_ base: PlayerConfig, _ patch: PlayerConfigOverrid
             ?? base.endScreen,
         watchProgress: patch.watchProgress.map { (base.watchProgress ?? PlayerWatchProgressConfig()).merged(with: $0) }
             ?? base.watchProgress,
-        startBitrate: patch.startBitrate ?? base.startBitrate
+        startBitrate: patch.startBitrate ?? base.startBitrate,
+        keepStartQuality: patch.keepStartQuality ?? base.keepStartQuality
     )
 }
 

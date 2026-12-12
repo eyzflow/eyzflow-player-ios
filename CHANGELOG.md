@@ -18,7 +18,9 @@
   `startBitrate`, the served playlist leaves out the qualities below half of
   the start one, so AVPlayer cannot fall back to the lowest before its first
   frame, which it does on all but fast connections. A stall, or 3 seconds of
-  waiting for data, switches to the full playlist at the same position. New:
+  waiting for data, switches to the full playlist at the same position. Also
+  read from the player config (`PlayerConfig.keepStartQuality`,
+  `PlayerConfigOverride.keepStartQuality`); the options' value wins. New:
   `hlsStartVariant(floor:)`, `startQualityFloor`, `startFloorPatience`.
 
 ## 0.11.0

@@ -200,3 +200,23 @@ struct PlayerConfigStartBitrateTests {
         ])
     }
 }
+
+@Suite("PlayerConfig keepStartQuality")
+struct PlayerConfigKeepStartQualityTests {
+    @Test("read from the backend's JSON; off when missing or mistyped")
+    func readsJSON() {
+        #expect(PlayerConfig.defaults.keepStartQuality == false)
+        #expect(PlayerConfig(json: ["keepStartQuality": true]).keepStartQuality)
+        #expect(PlayerConfig(json: ["keepStartQuality": "yes"]).keepStartQuality == false)
+        #expect(PlayerConfig.defaults.json.objectValue?["keepStartQuality"] == nil)
+        #expect(PlayerConfig(keepStartQuality: true).json.objectValue?["keepStartQuality"] == .bool(true))
+    }
+
+    @Test("the inline config wins over the remote one, either way")
+    func inlineWins() {
+        let remote = PlayerConfig(json: ["keepStartQuality": true])
+        #expect(remote.merged(with: PlayerConfigOverride()).keepStartQuality)
+        #expect(remote.merged(with: PlayerConfigOverride(keepStartQuality: false)).keepStartQuality == false)
+        #expect(PlayerConfig.defaults.merged(with: PlayerConfigOverride(keepStartQuality: true)).keepStartQuality)
+    }
+}

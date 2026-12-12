@@ -285,7 +285,9 @@ the start one, so AVPlayer has nothing lower to fall back to. If playback
 stalls, or waits for data for 3 seconds, the player plays on from the full
 playlist at the same position. It is off by default because of that pause:
 on a slow connection the first seconds, or a later drop in speed, cost a few
-seconds of waiting before playback goes on at a lower quality.
+seconds of waiting before playback goes on at a lower quality. The player
+config can turn it on too (`keepStartQuality`, "Keep the starting quality" in
+the dashboard); the options' value wins over it.
 
 Ads: IMA is told to pick the ad's media file at or below `startBitrate` (or
 the closest one when none is). IMA on iPhone and Apple TV prefers an ad's HLS

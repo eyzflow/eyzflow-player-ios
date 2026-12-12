@@ -304,6 +304,11 @@ public final class EYZFlowPlayback {
         options.startBitrate.map(Double.init) ?? config.startBitrate.map(Double.init)
     }
 
+    /// `keepStartQuality`: the options', else the config's.
+    var keepsStartQuality: Bool {
+        options.keepStartQuality ?? config.keepStartQuality
+    }
+
     /// Works out where playback starts for `startBitrate` (the options',
     /// else the config's), before the player mounts.
     private func prepareStartVariant() async {
@@ -312,7 +317,7 @@ public final class EYZFlowPlayback {
         guard let variant = await loadHLSStartVariant(
             master: master,
             startBitrate: bitrate,
-            floor: options.keepStartQuality ? startQualityFloor : nil
+            floor: keepsStartQuality ? startQualityFloor : nil
         ) else { return }
         startVariant = (master, variant)
     }
@@ -488,7 +493,7 @@ public final class EYZFlowPlayback {
         // and the one to start on is moved there (EYF-1003).
         let start = startVariant.flatMap { $0.master == source.hlsStreamURL ? $0.variant : nil }
         startPlaylistLoader = start?.playlist.flatMap { StartPlaylistLoader(master: source.hlsStreamURL, playlist: $0) }
-        startFloored = options.keepStartQuality && startPlaylistLoader != nil
+        startFloored = keepsStartQuality && startPlaylistLoader != nil
         flooredWaitSince = nil
         let asset = startPlaylistLoader?.makeAsset() ?? AVURLAsset(url: source.hlsStreamURL)
         if let accessHeader {

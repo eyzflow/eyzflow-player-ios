@@ -71,8 +71,9 @@ public struct EYZFlowPlayerOptions: Sendable {
     /// but fast connections. If playback stalls, the player plays on from the
     /// full playlist at the same position. Off by default: on a slow
     /// connection the first seconds can stall before that happens. Suits
-    /// short and background videos.
-    public var keepStartQuality: Bool
+    /// short and background videos. Wins over the config's
+    /// `keepStartQuality`; nil: the config's, else off.
+    public var keepStartQuality: Bool?
     /// The Cast receiver films play on: the EYZFlow receiver by default. Nil
     /// turns Chromecast off. iPhone and iPad only.
     public var castReceiverAppID: String?
@@ -180,7 +181,7 @@ public struct EYZFlowPlayerOptions: Sendable {
         saveWatchProgress: Bool = true,
         autoplay: Bool = true,
         startBitrate: Int? = nil,
-        keepStartQuality: Bool = false,
+        keepStartQuality: Bool? = nil,
         castReceiverAppID: String? = eyzflowCastReceiverAppID,
         onEvent: (@MainActor @Sendable (PlaybackEvent) -> Void)? = nil,
         onSignal: (@MainActor @Sendable (StreamSignal?) -> Void)? = nil,
