@@ -42,6 +42,17 @@ struct EpisodeSwitchOptionsTests {
         return options
     }
 
+    @Test("a picked episode plays in full, also from a highlight")
+    func playsInFull() {
+        let options = episode3 {
+            $0.playback = .highlight
+            $0.highlightMuted = false
+        }
+        #expect(EYZFlowPlayerOptions(streamID: "s", title: "t").playback == .full)
+        #expect(EYZFlowPlayerOptions(streamID: "s", title: "t").highlightMuted)
+        #expect(options.switched(to: episode4, seriesTitle: "Ballroom").playback == .full)
+    }
+
     @Test("the episode's stream, catalogue entry and offer: watch progress and royalties go to it")
     func playsTheEpisodeAsTheApp() {
         let options = episode3().switched(to: episode4, seriesTitle: "Ballroom")

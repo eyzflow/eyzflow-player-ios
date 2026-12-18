@@ -78,10 +78,28 @@ public struct EYZFlowPlayerOptions: Sendable {
     /// turns Chromecast off. iPhone and iPad only.
     public var castReceiverAppID: String?
 
+    /// `.highlight` plays only the stream's highlight (its most catchy part,
+    /// marked in Stream → Signals), e.g. as a preview: from its start (or
+    /// from `progressSeconds` when that is inside it) to its end, where
+    /// playback pauses (`onHighlightEnd`), or starts the highlight again when
+    /// the config's `features.loop` is on. It starts muted
+    /// (`highlightMuted`). No ads, skip buttons, recap, end screen, Cast,
+    /// watch progress or watched seconds. A stream without a highlight plays
+    /// like any other. Read when the playback starts: to change it, start a
+    /// new playback (`EYZFlowPlayerViewController.setPlayback(_:)` does).
+    /// Default `.full`.
+    public var playback: PlaybackMode
+    /// With `playback: .highlight` and a highlight: start muted. Default
+    /// true; the viewer can turn the sound on where AVKit offers it.
+    public var highlightMuted: Bool
+    /// With `playback: .highlight`: the highlight played to its end and
+    /// paused there (not when looping). Once per run through it.
+    public var onHighlightEnd: (@MainActor @Sendable () -> Void)?
+
     /// Every playback event, in order.
     public var onEvent: (@MainActor @Sendable (PlaybackEvent) -> Void)?
     /// Playback entered an intro, recap or credits signal marked on the stream
-    /// (Stream → Signals), or left one (nil). For example, offer the next
+    /// (Stream → Signals), or left one (nil). Never the highlight. For example, offer the next
     /// episode when `.closingCredits` starts. The same as the `signalStarted`
     /// and `signalEnded` events.
     public var onSignal: (@MainActor @Sendable (StreamSignal?) -> Void)?
@@ -183,6 +201,9 @@ public struct EYZFlowPlayerOptions: Sendable {
         startBitrate: Int? = nil,
         keepStartQuality: Bool? = nil,
         castReceiverAppID: String? = eyzflowCastReceiverAppID,
+        playback: PlaybackMode = .full,
+        highlightMuted: Bool = true,
+        onHighlightEnd: (@MainActor @Sendable () -> Void)? = nil,
         onEvent: (@MainActor @Sendable (PlaybackEvent) -> Void)? = nil,
         onSignal: (@MainActor @Sendable (StreamSignal?) -> Void)? = nil,
         endScreen: EYZFlowEndScreen? = nil,
@@ -225,6 +246,9 @@ public struct EYZFlowPlayerOptions: Sendable {
         self.startBitrate = startBitrate
         self.keepStartQuality = keepStartQuality
         self.castReceiverAppID = castReceiverAppID
+        self.playback = playback
+        self.highlightMuted = highlightMuted
+        self.onHighlightEnd = onHighlightEnd
         self.onEvent = onEvent
         self.onSignal = onSignal
         self.endScreen = endScreen
@@ -294,7 +318,7 @@ extension EYZFlowPlayerOptions {
     /// These options for `episode` in place of the one playing, as if the
     /// app had passed it: its stream, catalogue id (same source kind), offer
     /// and title, from the viewer's saved position, with its own recap and
-    /// season recap, playing at once. Watch progress settings stay.
+    /// season recap, playing at once, in full. Watch progress settings stay.
     public func switched(to episode: EYZFlowEpisode, seriesTitle: String?) -> EYZFlowPlayerOptions {
         var options = self
         options.streamID = episode.streamID
@@ -313,6 +337,8 @@ extension EYZFlowPlayerOptions {
         options.seasonRecap = episode.seasonRecap(RecapLanguage.wanted(preferredSubtitleLanguage, preferredAudioLanguage))
         options.openRecapOnStart = false
         options.lastWatchedAt = nil
+        // A picked episode plays in full.
+        options.playback = .full
         return options
     }
 }

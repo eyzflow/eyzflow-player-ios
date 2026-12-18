@@ -54,6 +54,19 @@ struct UsageReporterTests {
         ])
     }
 
+    @Test("cancel stops without a last report")
+    func cancels() async {
+        let h = UsageHarness()
+        h.reporter.start()
+        h.playedMs = 40_000
+        h.reporter.cancel()
+        #expect(h.reporter.isStopped)
+        #expect(h.scheduler.pendingTimers == 0)
+        await h.reporter.report()
+        await h.reporter.stop()
+        #expect(h.sent.isEmpty)
+    }
+
     @Test("sends nothing for less than a second")
     func underASecond() async {
         let h = UsageHarness()
@@ -196,6 +209,39 @@ struct PlaybackCoordinatorUsageTests {
         #expect(sent.value.compactMap { $0["watched_seconds"]?.numberValue } == [25, 7])
         #expect(Set(sent.value.compactMap { $0["session_id"]?.stringValue }).count == 1)
         #expect(sent.value.allSatisfy { $0["offer_id"] == "offer-1" })
+    }
+
+    @Test("a highlight played as a preview reports no watched seconds, before or after it plays")
+    func highlightReportsNothing() async {
+        let clock = Ref(0)
+        let sent = Ref<[JSONValue]>([])
+        let scheduler = ManualScheduler()
+        let c = coordinator(
+            PlaybackCoordinatorConfig(
+                streamID: "stream-1",
+                isProtected: true,
+                drmAuthorization: "Bearer viewer",
+                storefrontID: "sf",
+                platform: .ios,
+                offerID: "offer-1"
+            ),
+            clock: clock,
+            sent: sent,
+            scheduler: scheduler,
+            http: http
+        )
+        await c.start()
+        #expect(c.usage != nil)
+        c.handle(event: .started(sourceId: "stream-1", position: .zero))
+        clock.value += 3_000
+        c.stopUsageReports()
+        #expect(c.usage == nil)
+        clock.value += 72_000
+        c.handle(event: .paused(sourceId: "stream-1", position: seconds(95)))
+        await c.flush()
+        await scheduler.advance(by: .seconds(120))
+        await c.close()
+        #expect(sent.value.isEmpty)
     }
 
     @Test("reports nothing without an offer id or a viewer")

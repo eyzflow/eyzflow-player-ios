@@ -1,7 +1,7 @@
 import Foundation
 
-/// What an intro, recap or credits signal marked on a stream in the dashboard
-/// (Stream → Signals) is. The backend writes each one into every HLS media
+/// What an intro, recap, credits or highlight signal marked on a stream in
+/// the dashboard (Stream → Signals) is. The backend writes each one into every HLS media
 /// playlist as
 ///
 ///     #EXT-X-DATERANGE:ID="eyz-intro",CLASS="com.eyzflow.signal",
@@ -19,9 +19,17 @@ public enum StreamSignalType: String, Sendable, Hashable, CaseIterable {
     case recap
     case openingCredits = "opening_credits"
     case closingCredits = "closing_credits"
+    /// The most catchy part of the stream, at most one per stream. Never a
+    /// signal playback is "in": no skip button, no `onSignal`. Played on its
+    /// own with `playback: .highlight` (see `Highlight.swift`).
+    case highlight
+
+    /// Whether playback can be "in" a signal of this type and skip it: every
+    /// type but the highlight.
+    public var isSkippable: Bool { self != .highlight }
 }
 
-/// One signal: a span of the content the viewer can skip.
+/// One signal: a span of the content the viewer can skip, or the highlight.
 public struct StreamSignal: Sendable, Hashable, CustomStringConvertible {
     public var id: String
     public var type: StreamSignalType
@@ -45,8 +53,10 @@ public struct StreamSignal: Sendable, Hashable, CustomStringConvertible {
     }
 
     /// The skip button's text in `language` (en, de, fr, nl; English
-    /// otherwise), by default the device's.
+    /// otherwise), by default the device's. Empty for the highlight, which
+    /// has no skip button.
     public func skipLabel(language: String? = nil) -> String {
+        if type == .highlight { return "" }
         let tag = language ?? Locale.preferredLanguages.first ?? "en"
         let code = tag.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? "en"
         switch (code, type) {
@@ -135,6 +145,9 @@ public struct HLSMarkers: Sendable, Hashable {
     }
 
     public static let none = HLSMarkers()
+
+    /// The stream's highlight, if it marks one.
+    public var highlight: StreamSignal? { streamHighlight(in: signals) }
 }
 
 /// Reads the markers of the HLS stream at `master`, the playlist the player
@@ -164,18 +177,21 @@ public func loadHLSMarkers(
     return parse(playlist)
 }
 
-/// The signal covering `position`; with overlapping spans, the one that
-/// started last.
+/// The intro, recap or credits signal covering `position`; with overlapping
+/// spans, the one that started last. Never the highlight: it gets no skip
+/// button and doesn't hide one.
 public func signal(at position: Duration?, in signals: [StreamSignal]) -> StreamSignal? {
     guard let position else { return nil }
     var found: StreamSignal?
-    for signal in signals where position >= signal.start && position < signal.end - signalEndSlack {
+    for signal in signals
+    where signal.type.isSkippable && position >= signal.start && position < signal.end - signalEndSlack {
         if found == nil || signal.start > found!.start { found = signal }
     }
     return found
 }
 
-/// The signal playback is in, from the player's position reports. Reports
+/// The signal playback is in, from the player's position reports. Never the
+/// highlight (see `signal(at:in:)`). Reports
 /// entering and leaving one through `onStarted` and `onEnded` (leaving the
 /// old one first when playback moves straight into another).
 @MainActor

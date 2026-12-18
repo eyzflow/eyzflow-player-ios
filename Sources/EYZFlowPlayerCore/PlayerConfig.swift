@@ -402,13 +402,14 @@ public struct PlayerSkipButtonTypes: Sendable, Hashable {
         )
     }
 
-    /// Whether `type` gets a skip button.
+    /// Whether `type` gets a skip button. Never the highlight.
     public func allows(_ type: StreamSignalType) -> Bool {
         switch type {
         case .intro: intro ?? true
         case .recap: recap ?? true
         case .openingCredits: openingCredits ?? true
         case .closingCredits: closingCredits ?? false
+        case .highlight: false
         }
     }
 
