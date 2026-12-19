@@ -241,7 +241,8 @@ public final class EYZFlowPlayerViewController: UIViewController {
             closeButton.isHidden = false
             #if os(iOS)
                 castingView.isHidden = true
-                scanForCastDevicesOnce()
+                // No Cast for a highlight, so no Local Network prompt either.
+                if playback.highlight == nil { scanForCastDevicesOnce() }
             #endif
             // Only once this screen is on: presenting during its own
             // presentation is refused.
@@ -376,6 +377,8 @@ public final class EYZFlowPlayerViewController: UIViewController {
                 return episodesPanel
             }
         }
+        // While only the highlight plays: no overlay, no end screen.
+        if playback.highlight != nil { return nil }
         let ended = playback.isAtEnd
         let signal = ended ? nil : playback.activeSignal
         let moment = ended ? "ended" : signal.map { "signal:\($0.id)" }
@@ -528,6 +531,19 @@ public final class EYZFlowPlayerViewController: UIViewController {
         // catalogue id of its own here: it saves nothing to the EYZFlow watch
         // history. An app's own store still gets it, as before.
         if options.watchProgressStore == nil { options.saveWatchProgress = false }
+        // A picked film plays in full.
+        options.playback = .full
+        swapPlayback(options)
+    }
+
+    /// Plays the stream in full or only its highlight from now on: the
+    /// playback is replaced, as when the app passes new options, and the
+    /// stream loads again from `progressSeconds` (or the highlight's start).
+    /// Nothing when it already plays that way.
+    public func setPlayback(_ mode: PlaybackMode) {
+        guard !finished, mode != playback.options.playback else { return }
+        var options = playback.options
+        options.playback = mode
         swapPlayback(options)
     }
 
@@ -563,9 +579,11 @@ public final class EYZFlowPlayerViewController: UIViewController {
     // MARK: Skip intro, recap and credits
 
     /// Offers to skip the signal playback is in: while there is one, the
-    /// config's `features.skipButtons` is on, and no ad break is under way.
+    /// config's `features.skipButtons` is on, no ad break is under way and
+    /// not only the highlight plays.
     private func renderSkip() {
         var signal = playback.activeSignal.flatMap { playback.config.showsSkipButton(for: $0.type) ? $0 : nil }
+        if playback.highlight != nil { signal = nil }
         #if canImport(GoogleInteractiveMediaAds)
             if inAdBreak { signal = nil }
         #endif
@@ -695,7 +713,8 @@ extension EYZFlowPlayerViewController {
 
     private func castChanged() {
         guard let cast else { return }
-        castButton.isHidden = cast.devices.isEmpty || cast.isCasting || inAdBreak
+        // No casting a highlight: the TV would play the whole film.
+        castButton.isHidden = cast.devices.isEmpty || cast.isCasting || inAdBreak || playback.highlight != nil
         castButton.superview?.bringSubviewToFront(castButton)
         if playback.state == .casting { castingView.render(cast.state) }
         renderRecapOffer()
@@ -712,6 +731,7 @@ extension EYZFlowPlayerViewController {
         castButton.addTarget(self, action: #selector(castTapped), for: .primaryActionTriggered)
         castButton.controlsOwner = controller
         castButton.isHidden = (cast?.devices.isEmpty ?? true) || (cast?.isCasting ?? false) || inAdBreak
+            || playback.highlight != nil
         castButton.pin(in: controller.view)
     }
 
@@ -851,7 +871,12 @@ extension EYZFlowPlayerViewController {
         guard let playerController else { return }
         let skip = skipOffered
         let episodes = tvEpisodeItems()
-        let key = [offer.map { "\($0.kind)" } ?? "-", iconLabel, buttonLabel ?? "-", skip?.id ?? "-", episodes.key].joined(separator: "|")
+        // A muted highlight: "Sound on" in the skip button's place.
+        let highlightMuted = playback.highlight != nil && playback.player?.isMuted == true
+        let key = [
+            offer.map { "\($0.kind)" } ?? "-", iconLabel, buttonLabel ?? "-", skip?.id ?? "-", episodes.key,
+            highlightMuted ? "muted" : "-",
+        ].joined(separator: "|")
         guard key != recapControlsKey else { return }
         recapControlsKey = key
         let image = UIImage(systemName: "clock.arrow.circlepath")
@@ -865,7 +890,16 @@ extension EYZFlowPlayerViewController {
             items.append(item)
         }
         playerController.transportBarCustomMenuItems = items
-        if let skip {
+        if highlightMuted {
+            // No icon: AVKit's contextual button cuts long titles.
+            playerController.contextualActions = [
+                UIAction(title: highlightSoundOnLabel(playback.options.preferredSubtitleLanguage)) { [weak self] _ in
+                    guard let self else { return }
+                    self.playback.player?.isMuted = false
+                    self.renderRecapOffer()
+                },
+            ]
+        } else if let skip {
             playerController.contextualActions = [
                 UIAction(title: skip.skipLabel()) { [weak self] _ in self?.playback.skipSignal() },
             ]
@@ -1588,6 +1622,21 @@ enum AdBreakPress {
 // MARK: - AVPlayerViewControllerDelegate
 
 extension EYZFlowPlayerViewController: AVPlayerViewControllerDelegate {
+    #if os(tvOS)
+    /// A scrub while only the highlight plays lands inside it.
+    public nonisolated func playerViewController(
+        _ controller: AVPlayerViewController,
+        timeToSeekAfterUserNavigatedFrom oldTime: CMTime,
+        to targetTime: CMTime
+    ) -> CMTime {
+        MainActor.assumeIsolated {
+            guard let highlight = playback.highlight, targetTime.isNumeric else { return targetTime }
+            let target = highlightScrubTarget(highlight, .milliseconds(Int64((targetTime.seconds * 1000).rounded())))
+            return CMTime(value: CMTimeValue(target.inMilliseconds), timescale: 1000)
+        }
+    }
+    #endif
+
     #if os(iOS)
     public nonisolated func playerViewControllerWillStartPictureInPicture(_ controller: AVPlayerViewController) {
         MainActor.assumeIsolated {

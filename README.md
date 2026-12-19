@@ -31,7 +31,7 @@ the module `GoogleInteractiveMediaAds`.
 ## Install
 
 ```swift
-.package(url: "https://github.com/eyzflow/eyzflow-player-ios", from: "0.12.0"),
+.package(url: "https://github.com/eyzflow/eyzflow-player-ios", from: "0.13.0"),
 // …
 .product(name: "EYZFlowPlayer", package: "EYZFlowPlayer"),
 ```
@@ -323,6 +323,86 @@ fetch as the ad markers, with or without ads.
   `EYZFlowPlayback.skipSignal()` and `activeSignal` are for an app with its
   own player UI.
 - The dashboard's `label` is passed on, not shown.
+- The highlight is read with them but is never a signal playback is in: no
+  skip button, no `signalStarted`, no `onSignal`. See
+  [Highlight only](#highlight-only).
+
+### Highlight only
+
+The highlight is the most catchy part of a stream, marked in the dashboard
+(Stream → Signals) and carried in the stream's HLS playlist like the intro
+and credits (`X-EYZ-TYPE="highlight"`, at most one per stream).
+`playback: .highlight` plays only that part, e.g. as a preview on a film
+page, as the web player 0.21.0 does:
+
+```swift
+let player = EYZFlowPlayerViewController(options: EYZFlowPlayerOptions(
+    streamID: streamID,
+    title: "Film",
+    sourceType: .film(catalogueID: catalogueID),
+    drmAuthorization: "Bearer \(viewerToken)",
+    storefrontID: storefrontID,
+    playback: .highlight,           // default .full
+    highlightMuted: true,           // the default
+    onHighlightEnd: { showWatchFilmButton() }
+))
+```
+
+- It starts at the highlight's start (or at `progressSeconds` when that is
+  inside the highlight), muted unless `highlightMuted` is false. With
+  `autoplay`, playback waits until the player is at the highlight, so the
+  film's opening does not play first.
+- At the highlight's end playback pauses and `onHighlightEnd` fires, once;
+  Play starts the highlight again. With the config's `features.loop` on, it
+  starts the highlight again instead of pausing. Playback that ends up
+  before the highlight while playing goes back to its start.
+- No ads, skip buttons, recap, end screen, "Up next", app overlay or Cast
+  button, and no watch progress or watched seconds are saved. Beats and the
+  playback session (stream and device limits) work as for the film, under
+  the same access and DRM.
+- `onEvent` and `EYZFlowPlayback.seek(to:)` keep positions in the film, not
+  on the highlight.
+- A stream without a highlight, or one whose playlist can't be read in time
+  (5 s per request), plays like any other: from `progressSeconds`, with
+  sound, ads, skip buttons and saved progress. Only highlight playback
+  waits for the playlist's markers before the player mounts; full playback
+  never does.
+- The options are read when the playback starts.
+  `EYZFlowPlayerViewController.setPlayback(.full)` (or `.highlight`)
+  replaces the playback and loads the stream again, as on the web, where
+  changing `playback` reloads it. A film picked on the end screen and a
+  picked episode play in full.
+
+**AVKit's own controls.** The player shows AVKit's `AVPlayerViewController`
+on iPhone, iPad and Apple TV; it keeps playback inside the highlight itself
+(the start, the end, Play outside it) and constrains AVKit's controls as far
+as AVKit allows:
+
+- **Apple TV:** the film before and after the highlight is set as the item's
+  `interstitialTimeRanges`, which AVKit collapses to a dot each on its
+  timeline, scrubs over and leaves out of the time remaining, and a scrub
+  lands inside the highlight (`timeToSeekAfterUserNavigatedFrom`). The
+  elapsed time AVKit shows is still the film's.
+- **iPhone and iPad:** AVKit has no public API to shorten its timeline there
+  (`interstitialTimeRanges` is read-only on iOS), so the scrubber and times
+  show the whole film. A paused viewer can scrub outside the highlight; Play
+  brings them back to its start, and playing outside it goes back there.
+- `requiresLinearPlayback` would stop all scrubbing, inside the highlight too,
+  so it is not used.
+- AVKit is told to seek to the highlight's start as soon as the item is
+  ready, before it plays; AVKit may show the film's first frame for that
+  moment.
+
+To show only the highlight on a seek bar of your own, drive `EYZFlowPlayback`
+and use `playback.highlight` with `highlightView(_:position:buffered:)`
+(position, length and buffered end relative to the highlight, clamped) and
+`highlightToStream(_:_:)` (a bar position back to the film's).
+
+**Sound.** On iPhone and iPad the viewer turns the sound on with AVKit's
+volume control. AVKit on Apple TV has no mute control, so while a highlight
+plays muted the player offers "Sound on" (en, de, fr, nl) as AVKit's
+contextual button over the transport bar. An app can also set
+`playback.player?.isMuted`.
 
 ### Recap
 
@@ -577,7 +657,7 @@ code (`DEVICE_LIMIT`, `APP_NOT_ALLOWED`, …) fails with that code.
 | Type | Does |
 | --- | --- |
 | `EYZFlowEndpoints` | API and stream CDN origins (production by default). |
-| `PlayerPlatform`, `PlayerApp`, `eyzflowPlayerVersion` | What the player says it is (`ios`, `tvos`, …; `ios/0.12.0`). |
+| `PlayerPlatform`, `PlayerApp`, `eyzflowPlayerVersion` | What the player says it is (`ios`, `tvos`, …; `ios/0.13.0`). |
 | `PlayerLicenseClient.acquire(_:)`, `PlayerLicenseSession` | Player key check and renewal (at `refresh_after`, never sooner than 10 s, a minute after a failure, a refusal reported once). |
 | `PlaybackSessionClient` `open` / `heartbeat` / `close` | Stream and device limits (`X-Device-Id`, `platform`). |
 | `buildAccessToken(_:parameters:)` | The DRM `access-token` header. |
@@ -587,6 +667,8 @@ code (`DEVICE_LIMIT`, `APP_NOT_ALLOWED`, …) fails with that code.
 | `PlayerConfig`, `PlayerConfigOverride`, `mergePlayerConfig(_:_:)`, `PlayerConfigClient` | Dashboard configs, merged with an inline override; loaded once per API origin and id, nil (the defaults) on failure or after 5 s. |
 | `PlayerConfig.adTagToPlay`, `adTagForPlayback(configTag:planAds:targeting:)`, `adTagWithTargeting(_:_:)`, `PlayerAds`, `AdBreakScheduler`, `AdDriver` | The ad gate (the config and the viewer's plan), the tag's `cust_params` targeting, and when ads play (IMA-free; the player's IMA driver does the SDK work). |
 | `AdCountdown`, `AdCuePointSchedule` | The countdown before a mid-roll: seconds left (5 … 1) to the nearest break ahead, a VMAP's mid-roll cue points, and the notice's text. |
+| `StreamSignal`, `parseHLSSignals(_:)`, `loadHLSMarkers(http:master:)`, `HLSMarkers.highlight`, `streamHighlight(in:)` | The intro, recap, credits and highlight signals from the HLS playlists. |
+| `PlaybackMode`, `HighlightKeeper`, `highlightStep(_:at:)`, `highlightStartPosition(_:requested:)`, `highlightView(_:position:buffered:)`, `highlightToStream(_:_:)`, `highlightScrubTarget(_:_:)`, `highlightOutsideRanges(_:duration:)`, `highlightSoundOnLabel(_:)` | Highlight only: where it starts, when it ends or goes back to its start, its seek bar, and Apple TV's timeline and sound button. |
 | `AdBreak`, `AdBreakSchedule`, `parseHLSAdBreaks(_:)`, `loadHLSAdBreaks(http:master:)` | Ad break markers from the HLS playlists; each played once, none passed by seeking. |
 | `ThumbnailTrack`, `ThumbnailLoader` | WebVTT thumbnail tracks, `at(position)`, loaded once per URL. |
 | `EYZFlowSource`, `EYZFlowSourceType` | The stream source: id, title, poster, DRM header, film or trailer, progress, and its HLS, DASH, FairPlay, Widevine and thumbnail URLs. |

@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.13.0
+
+- Highlight only (EYF-1107), as in the web player 0.21.0: `playback:
+  .highlight` in `EYZFlowPlayerOptions` plays only the stream's highlight,
+  the most catchy part marked in Stream → Signals, e.g. as a muted preview.
+  It starts there (autoplay waits until the player is at it), muted unless
+  `highlightMuted` is false, and at its end playback pauses
+  (`onHighlightEnd`, once) or starts it again with the config's
+  `features.loop`; Play outside it starts it over. No ads, skip buttons,
+  recap, end screen, overlay, Cast, watch progress or watched seconds. A
+  stream without a highlight plays like any other; only highlight playback
+  waits for the playlist's markers. On Apple TV, AVKit's timeline collapses
+  the film outside the highlight (`interstitialTimeRanges`) and scrubs land
+  inside it, and a "Sound on" contextual button unmutes it; on iPhone and
+  iPad AVKit's scrubber still shows the whole film and the player keeps
+  playback inside the highlight. `highlightView` / `highlightToStream` serve
+  an app's own seek bar.
+  `EYZFlowPlayerViewController.setPlayback(_:)` switches a running player
+  by loading the stream again. New: `PlaybackMode`,
+  `EYZFlowPlayerOptions.playback`, `highlightMuted`, `onHighlightEnd`,
+  `EYZFlowPlayback.highlight`, `HLSMarkers.highlight`, `streamHighlight(in:)`,
+  `HighlightStep`, `highlightStep(_:at:)`, `highlightStartPosition`,
+  `HighlightView`, `highlightView`, `highlightToStream`, `HighlightKeeper`,
+  `highlightStartSlack`, `highlightScrubTarget`, `highlightOutsideRanges`,
+  `highlightSoundOnLabel`, `StreamSignalType.isSkippable`,
+  `PlaybackCoordinator.stopUsageReports()`, `UsageReporter.cancel()`.
+- `StreamSignalType` now includes `.highlight`. Apps with an exhaustive
+  `switch` over it need a case (`onSignal` and the signal events never
+  report it, and its `skipLabel` is empty).
+
 ## 0.12.0
 
 - Starting quality (EYF-1003), as in the web player 0.20.0: `startBitrate` in

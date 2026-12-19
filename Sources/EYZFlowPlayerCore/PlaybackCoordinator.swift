@@ -312,6 +312,14 @@ public final class PlaybackCoordinator {
         }
     }
 
+    /// This playback reports no watched seconds for royalties from now on,
+    /// and none of what played before: only the stream's highlight plays (a
+    /// preview). Beats and the playback session go on.
+    public func stopUsageReports() {
+        usage?.cancel()
+        usage = nil
+    }
+
     /// The app went to the background: send what there is, it may not return.
     public func onBackgrounded() {
         transport?.beatSoon()

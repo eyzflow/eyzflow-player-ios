@@ -1,5 +1,8 @@
 #if os(iOS) || os(tvOS)
 import AVFoundation
+#if os(tvOS)
+import AVKit
+#endif
 import EYZFlowPlayerCore
 import Foundation
 #if canImport(GoogleInteractiveMediaAds)
@@ -42,7 +45,11 @@ public final class EYZFlowPlayback {
 
     private let coordinator: PlaybackCoordinator
     private let tracker: PlaybackEventTracker
-    private let recorder: WatchProgressRecorder?
+    /// The film's watch progress; see `recorder`.
+    private let progressRecorder: WatchProgressRecorder?
+    /// Where watch progress goes: nowhere while only the highlight plays (a
+    /// preview is not watching the film).
+    private var recorder: WatchProgressRecorder? { highlight == nil ? progressRecorder : nil }
     private var keyLoader: FairPlayKeyLoader?
     /// Where playback starts for `startBitrate` (EYF-1003), for the stream
     /// it was worked out for; nil: AVPlayer's own start.
@@ -79,6 +86,24 @@ public final class EYZFlowPlayback {
     private let signals = SignalTracker()
     /// The playlist's ad breaks and signals, read once per playback.
     private var markers: Task<HLSMarkers, Never>?
+
+    /// The highlight playing on its own: set before the player mounts when
+    /// `options.playback` is `.highlight` and the stream marks one; nil
+    /// otherwise, and then the stream plays like any other. While set: no
+    /// ads, skip buttons, recap, end screen, Cast, watch progress or watched
+    /// seconds, and playback stays inside it. Positions everywhere (events,
+    /// `seek(to:)`) stay in the film; `highlightView(_:position:buffered:)`
+    /// and `highlightToStream(_:_:)` map them for an app's own seek bar.
+    public private(set) var highlight: StreamSignal?
+    private var highlightKeeper: HighlightKeeper?
+    /// The boundary time observer at the highlight's end.
+    private var highlightBoundary: Any?
+    /// A seek to the highlight's start is under way: positions from before
+    /// it are not acted on.
+    private var highlightSeeking = false
+    /// Autoplay waits for the seek to the highlight's start, so the film's
+    /// first frames never play.
+    private var autoplayWhenLanded = false
 
     /// The player config: the dashboard config (when `configID` is set) with
     /// `options.config` over it, once `start()` has read it.
@@ -209,7 +234,7 @@ public final class EYZFlowPlayback {
             usageSender: HTTPUsageSender(endpoints: options.endpoints).sender
         )
         tracker = PlaybackEventTracker(sourceID: options.streamID)
-        recorder = options.resolvedWatchProgressStore().map {
+        progressRecorder = options.resolvedWatchProgressStore().map {
             WatchProgressRecorder(
                 store: $0,
                 sourceType: options.sourceType,
@@ -257,19 +282,24 @@ public final class EYZFlowPlayback {
             await coordinator.start()
             let config = await playerConfig
             self.config = config
-            recorder?.completedPercent = config.watchProgressCompletedPercent
+            progressRecorder?.completedPercent = config.watchProgressCompletedPercent
+            await resolveHighlight(from: markers)
             resolveEndScreen()
             showsAdCountdown = config.features.adCountdown
             adCountdownLength = config.ads?.countdownLength ?? AdCountdown.defaultLength
-            setUpAds(adTag: adTagForPlayback(
-                configTag: config.adTagToPlay,
-                planAds: coordinator.planAds,
-                targeting: coordinator.adTargeting
-            ))
+            // No ads while only the highlight plays (a preview).
+            if highlight == nil {
+                setUpAds(adTag: adTagForPlayback(
+                    configTag: config.adTagToPlay,
+                    planAds: coordinator.planAds,
+                    targeting: coordinator.adTargeting
+                ))
+            }
         #else
             await coordinator.start()
             config = await playerConfig
-            recorder?.completedPercent = config.watchProgressCompletedPercent
+            progressRecorder?.completedPercent = config.watchProgressCompletedPercent
+            await resolveHighlight(from: markers)
             resolveEndScreen()
         #endif
         guard state == .loading else { return }
@@ -279,12 +309,32 @@ public final class EYZFlowPlayback {
         switch coordinator.status {
         case .ready(let accessHeader):
             self.accessHeader = accessHeader
-            mount(from: options.progressSeconds)
+            if let highlight {
+                // At the highlight, unless the app's start is inside it.
+                let requested = options.progressSeconds.map { Duration.milliseconds(Int64($0 * 1000)) }
+                mount(from: highlightStartPosition(highlight, requested: requested).inSecondsDouble)
+            } else {
+                mount(from: options.progressSeconds)
+            }
         case .failed(let failure):
             stop(with: failure.message)
         case .loading:
             break
         }
+    }
+
+    /// `playback: .highlight`: waits for the playlist's markers (at most
+    /// their timeout) and keeps the highlight when the stream has one. Then
+    /// nothing counts as watched seconds. A stream without one, or one whose
+    /// playlist can't be read, plays like any other. Full playback never
+    /// waits for the markers.
+    private func resolveHighlight(from markers: Task<HLSMarkers, Never>) async {
+        guard options.playback == .highlight else { return }
+        let found = await markers.value.highlight
+        guard let found, state == .loading else { return }
+        highlight = found
+        highlightKeeper = HighlightKeeper(highlight: found, loops: config.features.loop)
+        coordinator.stopUsageReports()
     }
 
     /// The dashboard config (when `configID` is set) with `options.config`
@@ -335,7 +385,8 @@ public final class EYZFlowPlayback {
     /// Works out `endScreenPhase` and passes on a change.
     private func updateEndScreen() {
         var phase: EndScreenPhase?
-        if state == .playing, player != nil {
+        // No end screen while only the highlight plays.
+        if state == .playing, player != nil, highlight == nil {
             phase = EYZFlowPlayerCore.endScreenPhase(
                 endScreenSettings,
                 signal: signals.current,
@@ -375,7 +426,7 @@ public final class EYZFlowPlayback {
     /// at or after the end, never before it: AVPlayer's default tolerance
     /// would snap it to an earlier keyframe, seconds inside the signal.
     public func skipSignal() {
-        guard let signal = signals.current, let player, state == .playing else { return }
+        guard highlight == nil, let signal = signals.current, let player, state == .playing else { return }
         #if canImport(GoogleInteractiveMediaAds)
             if adScheduler?.inBreak == true { return }
         #endif
@@ -421,7 +472,8 @@ public final class EYZFlowPlayback {
 
     /// Associates the remote transport with this playback session so revocation stops the TV.
     public func handOverToCast(using controller: CastController?) -> CastMedia? {
-        guard state == .playing, let player else { return nil }
+        // The TV would play the whole film: no casting a highlight.
+        guard state == .playing, highlight == nil, let player else { return nil }
         #if canImport(GoogleInteractiveMediaAds)
             if adScheduler?.inBreak == true { return nil }
         #endif
@@ -521,6 +573,12 @@ public final class EYZFlowPlayback {
         let player = AVPlayer(playerItem: item)
         player.allowsExternalPlayback = true
         self.player = player
+        if let highlight {
+            // A highlight starts muted unless the app asked for sound; the
+            // viewer can turn it on.
+            player.isMuted = options.highlightMuted
+            watchHighlightEnd(highlight, on: player)
+        }
         activateAudioSession()
         observe(player: player, item: item)
         // The asset's tracks load alongside the item, so the app's languages
@@ -543,7 +601,13 @@ public final class EYZFlowPlayback {
                 return
             }
         #endif
-        if options.autoplay { player.play() }
+        guard options.autoplay else { return }
+        // A highlight plays once the player is at its start.
+        if highlight != nil, !resumeLanded {
+            autoplayWhenLanded = true
+            return
+        }
+        player.play()
     }
 
     #if os(tvOS)
@@ -633,6 +697,9 @@ public final class EYZFlowPlayback {
         let waiting = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
         let isBuffering = waiting && player.reasonForWaitingToPlay != .noItemToPlay
         watchFlooredWait(isBuffering)
+        // A change to playing is Play: outside the highlight (at its end,
+        // say), it starts over.
+        keepInHighlight(at: currentPosition)
         tracker.update(
             isReady: item.status == .readyToPlay,
             isPlaying: player.timeControlStatus == .playing,
@@ -705,6 +772,9 @@ public final class EYZFlowPlayback {
         guard let item else { return }
         switch item.status {
         case .readyToPlay:
+            #if os(tvOS)
+                collapseOutsideHighlight(item)
+            #endif
             resumeIfNeeded()
             loadMediaSelectionGroups()
             sync()
@@ -726,18 +796,25 @@ public final class EYZFlowPlayback {
             resumeLanded = true
             return
         }
-        // Not into the last seconds: resuming there would end at once.
-        if !resumingFromCast, let duration = currentDuration?.inSecondsDouble, seconds >= duration - 5 {
+        // Not into the last seconds: resuming there would end at once. A
+        // highlight starts where it starts.
+        if !resumingFromCast, highlight == nil, let duration = currentDuration?.inSecondsDouble, seconds >= duration - 5 {
             // Plays from the start instead: its positions are the viewer's.
             resumeLanded = true
             recorder?.reload(from: nil)
             return
         }
         let target = CMTime(seconds: seconds, preferredTimescale: 600)
-        player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .positiveInfinity) { [weak self] _ in
+        // A highlight starts on its first frame, not a keyframe after it.
+        let after: CMTime = highlight != nil ? .zero : .positiveInfinity
+        player.seek(to: target, toleranceBefore: .zero, toleranceAfter: after) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.player === player else { return }
                 self.resumeLanded = true
+                if self.autoplayWhenLanded {
+                    self.autoplayWhenLanded = false
+                    player.play()
+                }
             }
         }
         seeks.reset(to: .milliseconds(Int64(seconds * 1000)))
@@ -752,6 +829,7 @@ public final class EYZFlowPlayback {
         if tracker.isPlaying { recorder?.report(position, duration: currentDuration) }
         sync()
         signals.report(position)
+        keepInHighlight(at: position)
         if isAtEnd, let duration = currentDuration, position < duration - .seconds(1) { isAtEnd = false }
         updateEndScreen()
         #if canImport(GoogleInteractiveMediaAds)
@@ -770,6 +848,7 @@ public final class EYZFlowPlayback {
         let position = currentPosition
         detectSeek(at: position)
         signals.report(position)
+        keepInHighlight(at: position)
         if isAtEnd, let duration = currentDuration, position < duration - .seconds(1) { isAtEnd = false }
         updateEndScreen()
     }
@@ -777,7 +856,7 @@ public final class EYZFlowPlayback {
     /// Reports the seek that got the playhead to `position`, if it was one.
     @discardableResult
     private func detectSeek(at position: Duration) -> Seek? {
-        if recapHold != nil || floorSwapSeeking { return nil }
+        if recapHold != nil || floorSwapSeeking || highlightSeeking { return nil }
         guard let seek = seeks.observe(position: position, rate: Double(player?.rate ?? 0)) else { return nil }
         #if canImport(GoogleInteractiveMediaAds)
             // Before the position reaches the ads: a break seeked over is
@@ -860,6 +939,12 @@ public final class EYZFlowPlayback {
 
     private func reachedEnd() {
         if recapHold != nil { return }
+        // A highlight that runs to the film's end ends there: paused (or
+        // started again), not the film completed.
+        if highlightKeeper != nil {
+            highlightAct { $0.reachedEnd() }
+            return
+        }
         signals.report(nil)
         isAtEnd = true
         updateEndScreen()
@@ -910,6 +995,10 @@ public final class EYZFlowPlayback {
         #endif
         if let timeObserver { player?.removeTimeObserver(timeObserver) }
         timeObserver = nil
+        if let highlightBoundary { player?.removeTimeObserver(highlightBoundary) }
+        highlightBoundary = nil
+        highlightSeeking = false
+        autoplayWhenLanded = false
         observations.forEach { $0.invalidate() }
         observations = []
         notificationTokens.forEach { NotificationCenter.default.removeObserver($0) }
@@ -936,6 +1025,74 @@ public final class EYZFlowPlayback {
         #if canImport(GoogleInteractiveMediaAds)
             updateAdCountdown()
         #endif
+    }
+}
+
+// MARK: - Highlight only
+
+extension EYZFlowPlayback {
+    /// Pauses (or starts over) just before the highlight's end, where a
+    /// boundary time observer fires; the position ticks are the backstop.
+    fileprivate func watchHighlightEnd(_ highlight: StreamSignal, on player: AVPlayer) {
+        let end = max(highlight.start, highlight.end - signalEndSlack)
+        let time = NSValue(time: CMTime(value: CMTimeValue(end.inMilliseconds), timescale: 1000))
+        highlightBoundary = player.addBoundaryTimeObserver(forTimes: [time], queue: .main) { [weak self, weak player] in
+            MainActor.assumeIsolated {
+                guard let self, let player, self.player === player else { return }
+                // Through the position, so Play just before the end starts
+                // the highlight over rather than pausing it again.
+                self.keepInHighlight(at: self.currentPosition)
+            }
+        }
+    }
+
+    /// A position report while only the highlight plays: back to its start
+    /// when playback ended up before it, its end handled when past it.
+    fileprivate func keepInHighlight(at position: Duration) {
+        guard highlightKeeper != nil, resumeLanded, !highlightSeeking, let player else { return }
+        let playing = player.rate != 0
+        highlightAct { $0.position(position, playing: playing) }
+    }
+
+    #if os(tvOS)
+    /// Apple TV: AVKit collapses the film before and after the highlight to
+    /// a dot on its timeline and scrubs over them, once the duration is known.
+    fileprivate func collapseOutsideHighlight(_ item: AVPlayerItem) {
+        guard let highlight else { return }
+        item.interstitialTimeRanges = highlightOutsideRanges(highlight, duration: currentDuration).map { range in
+            AVInterstitialTimeRange(timeRange: CMTimeRange(
+                start: CMTime(value: CMTimeValue(range.lowerBound.inMilliseconds), timescale: 1000),
+                end: CMTime(value: CMTimeValue(range.upperBound.inMilliseconds), timescale: 1000)
+            ))
+        }
+    }
+    #endif
+
+    /// Asks the keeper and does what it answers.
+    fileprivate func highlightAct(_ decide: (inout HighlightKeeper) -> HighlightKeeper.Action) {
+        guard var keeper = highlightKeeper, let highlight, let player else { return }
+        let action = decide(&keeper)
+        highlightKeeper = keeper
+        switch action {
+        case .none:
+            return
+        case .seekToStart, .restart:
+            // The player's own move, not the viewer seeking: no seek is
+            // detected until it lands.
+            highlightSeeking = true
+            let target = CMTime(value: CMTimeValue(highlight.start.inMilliseconds), timescale: 1000)
+            player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.player === player else { return }
+                    self.highlightSeeking = false
+                    self.seeks.reset(to: highlight.start)
+                }
+            }
+            if action == .restart { player.play() }
+        case .pause(let notify):
+            player.pause()
+            if notify { options.onHighlightEnd?() }
+        }
     }
 }
 
@@ -987,7 +1144,8 @@ extension EYZFlowPlayback {
     /// Loads the stream's recap and the season recap, once the config is
     /// known. Failures stay silent: no recap.
     fileprivate func loadRecaps() {
-        guard config.features.recap, options.recap != .off else { return }
+        // No recap while only the highlight plays.
+        guard highlight == nil, config.features.recap, options.recap != .off else { return }
         let loader = RecapLoader(endpoints: options.endpoints)
         let streamID = options.streamID
         let languages = recapLanguages

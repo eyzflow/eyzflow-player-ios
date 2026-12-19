@@ -139,6 +139,14 @@ public final class UsageReporter {
         await send(isFinal: true)
     }
 
+    /// Stops without a last report: the seconds played so far are not
+    /// counted (a highlight played as a preview). Safe to call more than once.
+    public func cancel() {
+        isStopped = true
+        timer?.cancel()
+        timer = nil
+    }
+
     /// Reports now, unless stopped or a report is still on its way.
     public func report() async {
         guard !isStopped else { return }
